@@ -164,7 +164,7 @@
       '<div class="hero-actions">' + (real
         ? '<button class="button primary hero-button" type="button" data-action="record">' + icon('pen',18) + '観察を記録する</button><a class="hero-atlas-link" href="#japan">' + icon('globe',18) + '日本地図へ</a>'
         : '<a class="button primary hero-button" href="#japan">' + icon('globe',18) + '地図で旅に出る</a><button class="hero-atlas-link" type="button" data-action="record">' + icon('pen',18) + '観察を記録する</button>') +
-      '</div></div></section>' +
+      '<button type="button" class="mb-share" data-share-url="https://manabitane.jp/kansatsu-garden/" data-share-title="かんさつガーデン" data-share-kind="material" hidden>この教材を共有</button></div></div></section>' +
       (real ? '' : window.GardenFirstPlay.homeCard() + window.GardenFarmerUI.homeStatus()) +
       '<div class="dashboard"><section class="grow-section" aria-labelledby="grow-title"><div class="grow-heading"><h2 id="grow-title"><span class="title-icon">' + icon('sprout',25) +
       '</span>育てている植物 <span class="plant-count">' + plants.length + '</span></h2><button class="button add-button" type="button" data-action="add">' +

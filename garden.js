@@ -8,6 +8,7 @@
   const icon = window.gardenIcon;
   const v = window.GardenVirtual;
   const obs = window.GardenObservations;
+  const compare = window.GardenCompare;
   const species = window.GardenData;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const day = () => new Date();
@@ -53,6 +54,17 @@
     toastTimer = setTimeout(() => toastBox.classList.remove('shown'), 3900);
   }
 
+  function openAdults() {
+    const body = modal('先生・保護者', '<div class="guide">' +
+      '<section><span class="guide-icon teal">' + icon('sprout',23) + '</span><div><h3>くらべる鉢（小学5年・理科）</h3>' +
+      '<p>教科書の実験に合わせた単純なモデルです。実際の育ち方は品種や環境で変わります。日数、草たけ、葉の数は段階を示す目安です。</p></div></section>' +
+      '<p>片方の鉢のマークを1つ変え、たねを植えます。「1日すすめる」は長押しもできます。発芽後の水のはたらきは、両方とも同じ条件で芽を出してから、片方の水を止めて比べます。</p>' +
+      '<p>最初の実験が終わると、次の実験から空気の条件も選べます。水にしずめたたねは、空気が足りないものとしています。</p>' +
+      '<button type="button" class="button" data-app-info>ホーム画面に追加・オフラインで遊ぶ</button>' +
+      '<p class="storage-note">記録はこの端末のブラウザーに保存されます。実験結果は、実物の観察と分けてノートに残せます。</p></div>');
+    body.querySelector('[data-app-info]').onclick = () => window.GardenFirstPlay.openInstall();
+  }
+
   function openGuide() {
     const body = modal('あそびかた', '<div class="guide">' +
       '<button type="button" class="button primary" data-first-guide>' + icon('globe',18) + 'はじめての庭たび</button>' +
@@ -62,10 +74,9 @@
       '<section><span class="guide-icon teal">' + icon('pen',22) + '</span><div><h3>実物を観察する</h3><p>草たけと葉の数をはかって、「観察を記録する」に書こう。写真や気づきも残せます。「実物の庭」の草たけと葉が記録に合わせて変わります。</p></div></section>' +
       '<section><span class="guide-icon lilac">' + icon('chart',22) + '</span><div><h3>育ち方をくらべる</h3><p>同じ種類の鉢を2つ用意し、日当たりか肥料のどちらか一つだけを変えてみよう。「かんさつノート」で2つの鉢を選ぶと、成長を同じグラフでくらべられます。</p></div></section>' +
       '<section><span class="guide-icon amber">' + icon('book',22) + '</span><div><h3>植物のひみつを見つける</h3><p>「植物ずかん」で育つ場所や体のつくりを調べよう。クイズに正解すると、図鑑に正解の印がつきます。</p></div></section>' +
-      '<button type="button" class="button" data-app-info>ホーム画面に追加・オフラインで遊ぶ</button>' +
-      '<p class="storage-note">記録と育成データは、この端末のこのブラウザーに保存されます。</p></div>');
+      '<button type="button" class="button" data-adult-guide>先生・保護者</button></div>');
     body.querySelector('[data-first-guide]').onclick = () => window.GardenFirstPlay.open();
-    body.querySelector('[data-app-info]').onclick = () => window.GardenFirstPlay.openInstall();
+    body.querySelector('[data-adult-guide]').onclick = openAdults;
   }
 
   function virtualCard(plant) {
@@ -158,7 +169,7 @@
     const illustrationDate = fullDate.replace(/日([日月火水木金土])曜日$/, '日　$1曜日');
     const gardenRows = plants.length ? '<div class="garden-grid">' + plants.map(p=>real?realCard(p,maxHeight):virtualCard(p)).join('') + '</div>' :
       '<div class="empty-garden">' + art('bean',1) + '<div><h3>最初の鉢を観察しよう</h3><p>草たけと葉の数を記録すると、ここに植物が育ちます。</p><button type="button" class="text-link" data-action="record">' + icon('pen',16) + '観察を記録する</button></div></div>';
-    main.innerHTML = '<section class="hero" aria-labelledby="hero-title"><img class="hero-illustration" src="assets/hero.webp" alt=""><div class="hero-copy"><span class="hero-date">' +
+    main.innerHTML = compare.entrance() + '<section class="hero" aria-labelledby="hero-title"><img class="hero-illustration" src="assets/hero.webp" alt=""><div class="hero-copy"><span class="hero-date">' +
       icon('sun',18) + escape(illustrationDate) + '</span><h1 id="hero-title">わたしの庭</h1><p>' +
       (real ? '育てている植物の、今日の発見を記録しよう。' : '地図で出会った植物を、ここで育てよう。') + '</p>' +
       '<div class="hero-actions">' + (real
@@ -177,6 +188,7 @@
 
   function currentPage() {
     const fragment = location.hash.slice(1).split('/')[0];
+    if (fragment === 'compare' || (!fragment && window.GardenFirstPlay.isOffered())) return 'compare';
     return ['book','notebook','atlas','japan','shop'].includes(fragment) ? fragment : 'garden';
   }
 
@@ -198,13 +210,15 @@
   function refresh() {
     if (!ready) return;
     page = currentPage();
+    document.body.classList.toggle('comparing', page === 'compare');
     real = location.hash === '#garden/real';
     document.querySelectorAll('[data-page]').forEach(link => {
       if (link.dataset.page === (page==='japan' ? 'atlas' : page)) link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     });
-    document.title = 'かんさつガーデン｜' + ({garden:'マイガーデン',book:'植物ずかん',notebook:'かんさつノート',atlas:'世界の植物地図',japan:'日本の植物地図',shop:'庭のショップ'}[page]);
-    if (farmerUnavailable && page !== 'notebook') {
+    document.title = 'かんさつガーデン｜' + ({compare:'くらべる鉢',garden:'マイガーデン',book:'植物ずかん',notebook:'かんさつノート',atlas:'世界の植物地図',japan:'日本の植物地図',shop:'庭のショップ'}[page]);
+    if (page === 'compare') compare.render(main);
+    else if (farmerUnavailable && page !== 'notebook') {
       main.innerHTML = '<section class="empty-garden"><div><h1>庭のセーブデータをひらけませんでした</h1><p>ブラウザーの保存設定と空き容量を確かめてね。実物の観察ノートはここから開けます。</p><button type="button" class="button primary">もう一度ひらく</button> <a class="text-link" href="#notebook">かんさつノートへ</a></div></section>';
       main.querySelector('button').onclick = () => location.reload();
     }
@@ -250,7 +264,7 @@
     window.scrollTo(0,0);
   }
 
-  window.GardenApp = {icon, escape, art, measuredPlant, measurementScale, modal, closeModal, toast, refresh};
+  window.GardenApp = {icon, escape, art, measuredPlant, measurementScale, modal, closeModal, toast, refresh, openAdults};
   document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon,20));
   document.getElementById('close-dialog').addEventListener('click',closeModal);
   dialog.addEventListener('click',event=>{
@@ -266,6 +280,7 @@
     else document.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
   });
   document.getElementById('help').addEventListener('click',openGuide);
+  document.getElementById('adults').addEventListener('click',openAdults);
   document.querySelector('.skip').addEventListener('click',event=>{
     event.preventDefault();
     main.focus();

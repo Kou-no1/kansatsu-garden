@@ -21,9 +21,26 @@
   const requirement = id => species(id) ? (profile(id)?.level || 1) : null;
   const capacity = state => state.baseCapacity + state.expansions * 3;
   const expansionCost = state => Math.min(30, 18 + state.expansions * 2);
-  const thresholds = [0, 12, 36];
-  const level = xp => xp < thresholds[1] ? 1 : xp < thresholds[2] ? 2 : 3 + Math.floor((xp - thresholds[2]) / 36);
-  const nextLevelXp = xp => xp < 36 ? thresholds[level(xp)] : 36 * (level(xp) - 1);
+  const thresholds = [0, 40, 120, 260, 450];
+  const areas = ['花だん', '田んぼ', 'つる棚', '木の広場', '池'];
+  const waterXp = 2;
+  const supplyXp = 3;
+  const careLimit = 6;
+  const level = xp => thresholds.filter(min => xp >= min).length;
+  const oldLevel = xp => xp < 12 ? 1 : xp < 36 ? 2 : 3 + Math.floor((xp - 36) / 36);
+  function gardenLevel(s) {
+    const earned = s.highestLevel ?? oldLevel(s.xp);
+    return Math.min(thresholds.length, Math.max(earned, level(s.xp)));
+  }
+
+  function migrateCare(state) {
+    // Earlier farmer saves already paid for today's care. Never subtract those rewards.
+    const day = today();
+    const used = state.plants.reduce((sum, plant) => sum +
+      (plant.lastWatered === day ? waterXp : 0) + (plant.lastFed === day ? supplyXp : 0), 0);
+    if (used) state.careXpByDay = {[day]:Math.min(used, careLimit)};
+  }
+
   const ok = (message, extra = {}) => ({ok:true, message, ...extra});
   const fail = (reason, message) => ({ok:false, reason, message});
   const copy = value => JSON.parse(JSON.stringify(value));
@@ -52,17 +69,28 @@
         plants.push({id:plantId, species:id, starter:true, plantedAt:Date.now() - hours * 3600000, lastWatered:'', waterDays:0});
       }
     }
-    return {revision:0, gold:0, xp:0, baseCapacity:Math.max(6, plants.length + 1), expansions:0,
+    return {revision:0, gold:0, xp:0, highestLevel:1, baseCapacity:Math.max(6, plants.length + 1), expansions:0,
       plants, seeds:{}, unlocked:[], items:{fertilizer:0, 'habitat-kit':0}, trips:{}};
   }
 
   // Every inventory change and its corresponding reward, cost or plant share one commit.
   function change(record, action) {
     const state = record || initialState();
+    // Migrate before awarding XP. First-play uses revision > 1 to detect a played garden.
+    const before = gardenLevel(state);
+    const migrated = state.highestLevel !== before;
+    if (state.highestLevel == null && !state.careXpByDay) migrateCare(state);
+    state.highestLevel = before;
     const result = action ? action(state) : ok('庭をひらいたよ。');
-    const write = !record || Boolean(action && result.ok);
-    if (write) state.revision++;
-    return {state, result, write};
+    const after = level(state.xp);
+    if (result.ok && after > before) {
+      state.highestLevel = after;
+      result.levelUp = after;
+      result.message = 'ガーデンLv' + after + 'になった！ ' + areas[after - 1] + 'がひらいたよ。 ' + result.message;
+    }
+    const changed = !record || Boolean(action && result.ok && !result.unchanged);
+    if (changed) state.revision++;
+    return {state, result, write:changed || migrated};
   }
 
   function openDatabase() {
@@ -165,7 +193,9 @@
 
   function snapshot() {
     const s = cached || initialState();
-    return {gold:s.gold, xp:s.xp, level:level(s.xp), nextLevelXp:nextLevelXp(s.xp), capacity:capacity(s),
+    const current = gardenLevel(s);
+    return {gold:s.gold, xp:s.xp, level:current, area:areas[current - 1], nextLevelXp:thresholds[current] ?? null,
+      observationDays:Object.keys(s.observedPlantsByDay || {}).length, careXpToday:s.careXpByDay?.[today()] || 0, capacity:capacity(s),
       occupied:s.plants.length, seeds:{...s.seeds}, unlocked:[...s.unlocked], items:{...s.items},
       expansions:s.expansions, expansionCost:expansionCost(s), trips:Object.keys(s.trips), sessionOnly:backend === 'session'};
   }
@@ -207,7 +237,7 @@
   function checkPlant(s, id) {
     if (!species(id)) return fail('species', 'この植物は図鑑に見つからないよ。');
     if (!s.seeds[id]) return fail('seed', 'クイズに正解して、育てる材料を持ち帰ろう。');
-    if (level(s.xp) < requirement(id)) return fail('level', 'ファーマーレベル' + requirement(id) + 'で育てられるよ。');
+    if (gardenLevel(s) < requirement(id)) return fail('level', 'ガーデンLv' + requirement(id) + 'で育てられるよ。');
     if (s.plants.length >= capacity(s)) return fail('space', '庭がいっぱいだよ。区画を広げよう。');
     return ok('庭で育てられるよ。');
   }
@@ -251,6 +281,37 @@
     return kind === profile(p.species)?.feedKind && p.lastFed === today();
   }
 
+  // Keep only the rewarded IDs here. Editing or deleting a notebook row cannot undo an award.
+  function recordObservation({plantId, height, leaves, photo}) {
+    return mutate(s => {
+      if (!plantId) return fail('plant', '観察した鉢をえらんでね。');
+      const day = today();
+      const history = s.observedPlantsByDay ??= {};
+      const firstToday = !history[day];
+      const plants = history[day] ??= [];
+      if (plants.includes(plantId)) return ok('この鉢の経験値は 今日はもうもらったよ。', {xp:0, bonus:0, unchanged:true});
+      plants.push(plantId);
+      const days = Object.keys(history).length;
+      const bonus = firstToday && days % 5 === 0 ? 10 : 0;
+      const measured = Number.isFinite(height) || Number.isFinite(leaves) || Boolean(photo);
+      const xp = (measured ? 10 : 8) + bonus;
+      s.xp += xp;
+      const message = bonus ? '観察が' + days + '日！ ボーナス10をあわせて ' : '';
+      return ok(message + '経験値が' + xp + 'ふえたよ。', {xp, bonus});
+    });
+  }
+
+  function rewardCare(s, day, amount, message, extra) {
+    const history = s.careXpByDay ??= {};
+    const used = history[day] || 0;
+    const xp = Math.min(amount, careLimit - used);
+    history[day] = used + xp;
+    s.xp += xp;
+    if (xp) message += ' 経験値が' + xp + 'ふえたよ。';
+    if (history[day] === careLimit) message += ' 今日のおせわの経験値は ここまで。実物の観察をすると まだふえるよ。';
+    return ok(message, {xp, ...extra});
+  }
+
   function care(id, kind) {
     return mutate(s => {
       const p = s.plants.find(entry => entry.id === id);
@@ -258,17 +319,17 @@
       const day = today();
       if (kind === 'water') {
         if (p.lastWatered === day) return fail('today', '今日の水のおせわはできたよ。');
-        p.lastWatered = day; p.waterDays = (Number(p.waterDays) || 0) + 1; s.xp += 2;
-        return ok(species(p.species).name + 'の水のおせわができたよ！ 経験値が2ふえたよ。', {xp:2});
+        p.lastWatered = day; p.waterDays = (Number(p.waterDays) || 0) + 1;
+        return rewardCare(s, day, waterXp, species(p.species).name + 'の水のおせわができたよ！');
       }
       if (!catalog.some(item => item.id === kind) || kind !== profile(p.species)?.feedKind) return fail('fit', 'この植物に合う用品をえらんでね。');
       if (p.lastFed === day) return fail('today', '今日の用品のおせわはできたよ。');
       if (!s.items[kind]) return fail('item', 'この用品はショップで買えるよ。');
-      s.items[kind]--; p.lastFed = day; p.fitCareDays = (p.fitCareDays || 0) + 1; s.xp += 3;
-      return ok(species(p.species).name + 'に合うおせわができたよ！ 経験値が3ふえたよ。', {xp:3, careRank:careRank(p.fitCareDays)});
+      s.items[kind]--; p.lastFed = day; p.fitCareDays = (p.fitCareDays || 0) + 1;
+      return rewardCare(s, day, supplyXp, species(p.species).name + 'に合うおせわができたよ！', {careRank:careRank(p.fitCareDays)});
     });
   }
 
-  window.GardenFarmer = {init, snapshot, catalog, claimSeed, claimTrip, buy, expand, plant, care, requirement,
+  window.GardenFarmer = {init, snapshot, catalog, claimSeed, claimTrip, buy, expand, plant, care, recordObservation, requirement,
     canPlant:id => checkPlant(cached || initialState(), id), getPlants, isCared};
 })();

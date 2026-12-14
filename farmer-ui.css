@@ -2,7 +2,7 @@
   display:flex; align-items:center; gap:clamp(12px,2.5vw,36px);
 }
 .fu-status {
-  margin-top:16px; padding:13px clamp(14px,2vw,27px); border:1px solid #d5dfca;
+  margin-bottom:16px; padding:13px clamp(14px,2vw,27px); border:1px solid #d5dfca;
   border-radius:15px; background:#f0f4e9; color:#35543a;
 }
 .fu-level { display:flex; flex:1; align-items:center; gap:13px; }
@@ -23,7 +23,7 @@
   display:inline-flex; gap:6px; align-items:center; justify-content:center;
   color:#355b3e; font-size:14px; font-weight:750; text-underline-offset:3px;
 }
-.fu-shop-link { min-height:40px; padding:8px 12px; border:1px solid #c8d4bc; border-radius:10px; background:#fffef8; text-decoration:none; }
+.fu-shop-link { min-height:48px; padding:8px 12px; border:1px solid #c8d4bc; border-radius:10px; background:#fffef8; text-decoration:none; }
 .fu-shop-link:hover { background:#e5ecdc; }
 .fu-shop { max-width:1060px; margin:0 auto; }
 .fu-heading { justify-content:space-between; margin-bottom:25px; }

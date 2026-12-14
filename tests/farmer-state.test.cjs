@@ -36,7 +36,25 @@ function browser() {
     vm.runInNewContext(code, {window, Date:Clock, Event});
     return {f:window.GardenFarmer, events};
   }
-  return {tab, rows, localStorage, nextDay() { now += 86400000; }};
+  return {tab, rows, localStorage, nextDay(days = 1) { now += days * 86400000; }};
+}
+
+async function openFarmer(b) {
+  const f = b.tab().f;
+  const result = await f.init();
+  assert.equal(result.levelUp, undefined);
+  return f;
+}
+
+// Use the real save format. Only pre-migration saves lack the highest level.
+async function openAtXp(b, xp, highestLevel = 1) {
+  if (!b.rows.has(key)) await openFarmer(b);
+  const saved = JSON.parse(b.rows.get(key));
+  saved.xp = xp;
+  if (highestLevel === null) delete saved.highestLevel;
+  else saved.highestLevel = highestLevel;
+  b.rows.set(key, JSON.stringify(saved));
+  return openFarmer(b);
 }
 
 test('imports all old plants, original growth clocks and watering dates once', async () => {
@@ -88,7 +106,8 @@ test('concurrent windows claim each trip and quiz reward once and never spend a 
 });
 
 test('level and capacity gates preserve seeds, expansions spend the shown price and open space', async () => {
-  const f = browser().tab().f;
+  const b = browser();
+  const f = b.tab().f;
   await f.init();
   assert.equal((await f.expand()).reason, 'gold');
   assert.equal((await f.claimTrip('atlas', 'missing')).reason, 'region');
@@ -100,6 +119,17 @@ test('level and capacity gates preserve seeds, expansions spend the shown price 
   assert.equal(f.snapshot().seeds.fern, 1);
   await f.claimSeed('morning');
   await f.claimSeed('bean');
+  assert.equal(f.snapshot().xp, 12);
+  assert.equal(f.snapshot().level, 1);
+  assert.equal((await openFarmer(b)).snapshot().level, 1);
+  assert.equal((await f.plant('fern')).reason, 'level');
+  assert.equal(f.snapshot().seeds.fern, 1);
+  await f.claimSeed('sunflower');
+  for (let day = 0; day < 4; day++) {
+    if (day) b.nextDay();
+    for (const p of f.getPlants()) assert.equal((await f.care(p.id, 'water')).xp, 2);
+  }
+  assert.equal(f.snapshot().xp, 40);
   assert.equal(f.snapshot().level, 2);
   for (const id of ['fern', 'morning', 'bean']) assert.equal((await f.plant(id)).ok, true);
   await f.claimSeed('rice');
@@ -110,6 +140,149 @@ test('level and capacity gates preserve seeds, expansions spend the shown price 
   assert.equal(f.snapshot().gold, before.gold - before.expansionCost);
   assert.equal(f.snapshot().capacity, before.capacity + 3);
   assert.equal((await f.plant('rice')).ok, true);
+});
+
+test('new saves use exact level thresholds and have no next goal at level 5', async () => {
+  const areas = ['花だん', '田んぼ', 'つる棚', '木の広場', '池'];
+  for (const [xp, level, next] of [
+    [0, 1, 40], [39, 1, 40], [40, 2, 120], [119, 2, 120], [120, 3, 260],
+    [259, 3, 260], [260, 4, 450], [449, 4, 450], [450, 5, null], [9999, 5, null]
+  ]) {
+    const f = await openAtXp(browser(), xp);
+    const s = f.snapshot();
+    assert.deepEqual([s.xp, s.level, s.nextLevelXp], [xp, level, next], 'xp=' + xp);
+    assert.equal(s.area, areas[level - 1]);
+  }
+});
+
+test('migrating an untouched garden keeps revision 1 so first play remains available', async () => {
+  const b = browser();
+  await openAtXp(b, 0, null);
+  const saved = JSON.parse(b.rows.get(key));
+  assert.equal(saved.highestLevel, 1);
+  assert.equal(saved.revision, 1);
+});
+
+test('care paid before the upgrade counts towards today without taking away old XP', async () => {
+  for (const [prior, left] of [[5, 1], [6, 0], [9, 0]]) {
+    const b = browser();
+    await openFarmer(b);
+    const old = JSON.parse(b.rows.get(key));
+    delete old.highestLevel;
+    old.xp = prior;
+    old.items.fertilizer = 2;
+    const today = '2026-05-09';
+    for (const plant of old.plants.slice(0, prior === 5 ? 1 : 3)) plant.lastWatered = today;
+    if (prior !== 6) old.plants[0].lastFed = today;
+    b.rows.set(key, JSON.stringify(old));
+    const f = await openFarmer(b);
+    assert.equal(f.snapshot().xp, prior);
+    assert.equal(f.snapshot().careXpToday, 6 - left);
+    assert.equal((await f.care('starter-bean', 'fertilizer')).xp, left);
+    assert.equal(f.snapshot().xp, prior + left);
+    b.nextDay();
+    assert.equal((await f.care('starter-bean', 'water')).xp, 2);
+  }
+});
+
+test('legacy XP preserves earned planting rights and persists the highest level on reopening', async () => {
+  for (const [xp, oldLevel] of [[12, 2], [72, 4], [108, 5], [9999, 5]]) {
+    const migrated = await openAtXp(browser(), xp, null);
+    assert.equal(migrated.snapshot().level, oldLevel, 'legacy xp=' + xp);
+  }
+  const b = browser();
+  const original = await openFarmer(b);
+  await original.claimSeed('moss');
+  await original.claimTrip('atlas', 'asia');
+  const legacy = await openAtXp(b, 36, null);
+  assert.equal(legacy.snapshot().xp, 36);
+  assert.equal(legacy.snapshot().level, 3);
+  assert.equal(legacy.snapshot().nextLevelXp, 260);
+  assert.equal(legacy.snapshot().gold, original.snapshot().gold);
+  assert.equal(legacy.canPlant('moss').ok, true);
+  assert.equal((await legacy.plant('moss')).ok, true);
+  assert.equal(JSON.parse(b.rows.get(key)).highestLevel, 3);
+  const reopened = await openFarmer(b);
+  assert.equal(reopened.snapshot().level, 3);
+  assert.equal(reopened.snapshot().occupied, 4);
+  assert.equal((await reopened.claimSeed('fern')).levelUp, undefined);
+  assert.equal(reopened.snapshot().xp, 40);
+  assert.equal(reopened.snapshot().level, 3);
+});
+
+test('each XP source announces only a newly attained level and saves it with the award', async () => {
+  for (const [xp, target, grant] of [
+    [36, 2, f => f.claimSeed('rice')],
+    [117, 3, f => f.claimTrip('atlas', 'asia')],
+    [258, 4, f => f.care('starter-bean', 'water')],
+    [442, 5, f => f.recordObservation({plantId:'pot-a'})]
+  ]) {
+    const b = browser();
+    const f = await openAtXp(b, xp, target - 1);
+    const result = await grant(f);
+    assert.equal(result.levelUp, target);
+    assert.equal(f.snapshot().level, target);
+    assert(result.message.includes('ガーデンLv' + target + 'になった！'));
+    assert(result.message.includes(f.snapshot().area + 'がひらいたよ。'));
+    assert.equal(JSON.parse(b.rows.get(key)).highestLevel, target);
+    const reopened = await openFarmer(b);
+    assert.equal((await grant(reopened)).levelUp, undefined);
+    const followup = await reopened.claimSeed('morning');
+    assert.equal(followup.levelUp, undefined);
+    assert.doesNotMatch(followup.message, /ガーデンLv/);
+    assert.equal(reopened.snapshot().level, target);
+  }
+});
+
+test('observation XP uses device day and plant, with a single measurement or photo bonus including zero', async () => {
+  const b = browser();
+  const f = await openFarmer(b);
+  const photo = 'data:image/jpeg;base64,AA==';
+  const bare = {plantId:'pot-a', date:'2010-01-01', height:null, leaves:null, photo:''};
+  assert.equal((await f.recordObservation({plantId:''})).reason, 'plant');
+  assert.equal(f.snapshot().observationDays, 0);
+  assert.equal((await f.recordObservation(bare)).xp, 8);
+  const duplicate = await f.recordObservation({...bare, date:'2010-01-02', height:5, photo});
+  assert.equal(duplicate.xp, 0);
+  assert.equal(duplicate.bonus, 0);
+  assert.equal(f.snapshot().xp, 8);
+  for (const [i, fields] of [{height:0}, {leaves:0}, {photo}, {height:1.5, leaves:3, photo}].entries()) {
+    const reward = await f.recordObservation({...bare, plantId:'other-' + i, ...fields});
+    assert.equal(reward.xp, 10);
+    assert.equal(reward.bonus, 0);
+  }
+  assert.equal(f.snapshot().observationDays, 1);
+  assert.equal(f.snapshot().xp, 48);
+  const reopened = await openFarmer(b);
+  assert.equal((await reopened.recordObservation(bare)).xp, 0);
+  assert.equal(reopened.snapshot().xp, 48);
+  b.nextDay();
+  assert.equal((await reopened.recordObservation(bare)).xp, 8);
+  assert.equal(reopened.snapshot().observationDays, 2);
+  assert.equal(reopened.snapshot().xp, 56);
+});
+
+test('every fifth distinct observation day pays once across gaps, restarts and concurrent tabs', async () => {
+  const b = browser();
+  const [a, other] = await Promise.all([openFarmer(b), openFarmer(b)]);
+  for (let day = 1; day <= 10; day++) {
+    if (day > 1) b.nextDay(3);
+    const results = await Promise.all([a, other].map(f => f.recordObservation({plantId:'pot-a'})));
+    const bonus = day % 5 === 0 ? 10 : 0;
+    assert.equal(results.filter(r => r.xp > 0).length, 1);
+    const paid = results.find(r => r.xp > 0);
+    assert.equal(paid.xp, 8 + bonus);
+    assert.equal(paid.bonus, bonus);
+    assert.equal(results.filter(r => r.levelUp).length, day === 5 ? 1 : 0);
+    const reopened = await openFarmer(b);
+    assert.equal(reopened.snapshot().observationDays, day);
+    assert.equal(reopened.snapshot().xp, 8 * day + 10 * Math.floor(day / 5));
+  }
+  const secondPlant = await other.recordObservation({plantId:'pot-b'});
+  assert.equal(secondPlant.xp, 8);
+  assert.equal(secondPlant.bonus, 0);
+  assert.equal(other.snapshot().observationDays, 10);
+  assert.equal(other.snapshot().xp, 108);
 });
 
 test('daily care, species-specific supplies and individual ranks survive reopening', async () => {
@@ -140,6 +313,68 @@ test('daily care, species-specific supplies and individual ranks survive reopeni
   assert.equal(reopened.getPlants().find(p => p.id === id).fitCareDays, 1);
   await reopened.care(id, 'water');
   assert.equal(reopened.getPlants().find(p => p.id === id).waterDays, 2);
+});
+
+test('daily care shares six XP across plants and tabs, while actions and other rewards continue', async () => {
+  const b = browser();
+  const f = await openFarmer(b);
+  await f.claimSeed('rice');
+  await f.buy('fertilizer');
+  assert.equal((await f.care('starter-bean', 'water')).xp, 2);
+  assert.equal((await f.care('starter-bean', 'fertilizer')).xp, 3);
+  assert.equal(f.snapshot().careXpToday, 5);
+  const other = await openFarmer(b);
+  const results = await Promise.all([
+    f.care('starter-sunflower', 'water'),
+    other.care('starter-morning', 'water')
+  ]);
+  assert(results.every(r => r.ok));
+  assert.deepEqual(results.map(r => r.xp).sort(), [0, 1]);
+  for (const result of results) {
+    assert.match(result.message, /今日のおせわの経験値は ここまで。実物の観察をすると まだふえるよ。/);
+  }
+  assert.match(results.find(r => r.xp === 1).message, /経験値が1ふえたよ/);
+  assert.doesNotMatch(results.find(r => r.xp === 0).message, /経験値が\d+ふえたよ/);
+
+  const reopened = await openFarmer(b);
+  assert.equal(reopened.snapshot().careXpToday, 6);
+  assert.equal(reopened.snapshot().xp, 10);
+  assert(reopened.getPlants().every(p => p.waterDays === 1));
+  assert.equal((await reopened.claimTrip('atlas', 'asia')).xp, 3);
+  assert.equal((await reopened.claimSeed('moss')).xp, 4);
+  assert.equal((await reopened.recordObservation({plantId:'pot-a'})).xp, 8);
+  await reopened.buy('fertilizer');
+  const capped = await reopened.care('starter-morning', 'fertilizer');
+  assert.equal(capped.ok, true);
+  assert.equal(capped.xp, 0);
+  assert.equal(reopened.snapshot().items.fertilizer, 0);
+  assert.equal(reopened.getPlants().find(p => p.id === 'starter-morning').fitCareDays, 1);
+  assert.equal((await reopened.care('starter-morning', 'fertilizer')).reason, 'today');
+  assert.equal(reopened.snapshot().xp, 25);
+  b.nextDay();
+  assert.equal(reopened.snapshot().careXpToday, 0);
+  assert.equal((await reopened.care('starter-morning', 'water')).xp, 2);
+  assert.equal(reopened.snapshot().careXpToday, 2);
+  assert.equal(reopened.snapshot().xp, 27);
+});
+
+test('an unsaved observation award leaves its day and level available for a retry', async () => {
+  const b = browser();
+  const f = await openAtXp(b, 32);
+  const before = b.rows.get(key);
+  const write = b.localStorage.setItem;
+  b.localStorage.setItem = () => { throw new Error('quota exceeded'); };
+  const failed = await f.recordObservation({plantId:'pot-a'});
+  assert.equal(failed.reason, 'save');
+  assert.equal(failed.levelUp, undefined);
+  assert.equal(f.snapshot().xp, 32);
+  assert.equal(f.snapshot().observationDays, 0);
+  assert.equal(b.rows.get(key), before);
+  b.localStorage.setItem = write;
+  const retry = await f.recordObservation({plantId:'pot-a'});
+  assert.equal(retry.xp, 8);
+  assert.equal(retry.levelUp, 2);
+  assert.equal(f.snapshot().observationDays, 1);
 });
 
 test('a failed commit leaves coins, seeds, and plants at their last saved values', async () => {

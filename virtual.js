@@ -130,8 +130,6 @@
       if (result.ok && after) {
         if (after.careRank > p.careRank) text += ' おせわランクが「' + rankNames[after.careRank - 1] + '」になったよ！';
         if (stage(after) > level) text += ' 「' + species.stages[stage(after)] + '」に育ったよ！';
-        const newLevel = farmer().snapshot().level;
-        if (newLevel > state.level) text += ' ファーマーレベル' + newLevel + 'になったよ！';
       }
       if (detail.isConnected && detail.closest('dialog')?.open) openPlant(id, text);
       else app().toast(text);
@@ -238,7 +236,7 @@
         (allowed.reason === 'space' ? ' <a href="#shop" data-gv-exit>ショップで庭を広げる</a>' : '') + '</p>';
       return `<article class="gv-seed-row">
         ${artBox(species.id, 0, 'gv-thumb')}
-        <div><h3>${esc(species.name)}</h3><p>${esc(species.starterLabel || '種')} × ${state.seeds[species.id]} ・ レベル ${farmer().requirement(species.id)} から</p></div>
+        <div><h3>${esc(species.name)}</h3><p>${esc(species.starterLabel || '種')} × ${state.seeds[species.id]} ・ ガーデンLv${farmer().requirement(species.id)} から</p></div>
         <button type="button" data-gv-plant="${esc(species.id)}" class="gv-btn gv-plant-btn" aria-label="${esc(species.name)}を庭で育てる" ${allowed.ok ? '' : 'disabled'}>${icon('sprout', 15)} 庭で育てる</button>
         ${gate}</article>`;
     }).join('');

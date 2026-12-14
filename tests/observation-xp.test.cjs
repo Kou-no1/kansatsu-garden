@@ -8,14 +8,14 @@ const key = 'kansatsu-garden.observations.v1';
 const scripts = ['farmer-state.js', 'observations.js'].map(file =>
   new vm.Script(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), {filename:file}));
 
-// Only the platform and modal are stubs. Use the real submit handler and both saved ledgers.
+// Use the real submit and graph controls with a minimal DOM and both saved ledgers.
 async function open(rows = new Map()) {
   const localStorage = {
     get length() { return rows.size; }, key:i => [...rows.keys()][i],
     getItem:name => rows.get(name) ?? null, setItem:(name, value) => rows.set(name, value)
   };
   const element = (value = '') => ({
-    value, addEventListener(type, handler) { this[type] = handler; }, removeAttribute() {}, focus() {}
+    value, addEventListener(type, handler) { this[type] = handler; }, removeAttribute() {}, focus() {}, scrollIntoView() {}
   });
   let form;
   function modal(title, html) {
@@ -40,19 +40,27 @@ async function open(rows = new Map()) {
   scripts.forEach(script => script.runInContext(context));
   const farmer = window.GardenFarmer, notebook = window.GardenObservations;
   await farmer.init();
-  function record() {
-    notebook.openRecord();
+  function record(entryId) {
+    notebook.openRecord(undefined, entryId);
     return form;
   }
-  function render() {
-    const root = {querySelector:() => ({...element(), insertAdjacentHTML() {}}), querySelectorAll:() => []};
+  function render(peerId, metric) {
+    const peer = element();
+    const button = {...element(), dataset:{metric}};
+    const root = {
+      querySelector:s => s === '[data-control="peer"]' ? peer : {...element(), insertAdjacentHTML() {}},
+      querySelectorAll:s => s === '[data-metric]' ? [button] : []
+    };
     notebook.render(root);
+    if (peerId) peer.change({target:{value:peerId}});
+    if (metric) button.click();
     return root.innerHTML;
   }
   return {record, render, window, localStorage, snapshot:farmer.snapshot, saved:() => JSON.parse(rows.get(key))};
 }
 
 const submit = form => form.submit({preventDefault() {}});
+const emptyMessage = '草たけ・葉の数・写真・気づいたことの どれか1つを記録しよう';
 
 test('saving a model experiment adds two notebook rows but no real observation days or XP', async () => {
   const pot = {light:true, water:true, warm:true, fertilizer:true, air:true};
@@ -79,13 +87,44 @@ test('saving a model experiment adds two notebook rows but no real observation d
   assert.equal(reopened.snapshot().observationDays, 0);
 });
 
-test('a date alone earns 8 XP once, even after editing, removing the row and reopening the garden', async () => {
+test('a date alone or a whitespace-only note saves no pot or observation and earns nothing', async () => {
   const rows = new Map();
   const page = await open(rows);
-  const blank = page.record();
-  assert.doesNotMatch(blank.html, /<input[^>]*name="(?:height|leaves)"[^>]*required/);
-  await submit(blank);
+  const before = new Map(rows);
+  for (const note of ['', ' 　\n']) {
+    const form = page.record();
+    form.elements.note.value = note;
+    await submit(form);
+    assert.equal(form.querySelector('.ob-error').textContent, emptyMessage);
+    assert.deepEqual(rows, before);
+    assert.equal(page.snapshot().xp, 0);
+    assert.equal(page.snapshot().observationDays, 0);
+  }
+});
+
+test('an edit cannot clear the last field of a saved observation', async () => {
+  const rows = new Map();
+  const page = await open(rows);
+  const form = page.record();
+  form.elements.note.value = 'つぼみがある';
+  await submit(form);
+  const before = new Map(rows);
+  const edit = page.record(page.saved().entries[0].id);
+  edit.elements.note.value = '';
+  await submit(edit);
+  assert.equal(edit.querySelector('.ob-error').textContent, emptyMessage);
+  assert.deepEqual(rows, before);
+});
+
+test('a note alone earns 8 XP once, even after editing, removing the row and reopening the garden', async () => {
+  const rows = new Map();
+  const page = await open(rows);
+  const form = page.record();
+  assert.doesNotMatch(form.html, /<input[^>]*name="(?:height|leaves)"[^>]*required/);
+  form.elements.note.value = ' たねがふくらんだ ';
+  await submit(form);
   const [first] = page.saved().entries;
+  assert.equal(first.note, 'たねがふくらんだ');
   assert.deepEqual([first.height, first.leaves, first.photo], [null, null, '']);
   assert.equal(page.snapshot().xp, 8);
   assert.match(page.render(), /ob-no-graph/);
@@ -100,10 +139,32 @@ test('a date alone earns 8 XP once, even after editing, removing the row and reo
   rows.set(key, JSON.stringify({...page.saved(), entries:[]}));
   const reopened = await open(rows);
   assert.equal(reopened.snapshot().xp, 8);
-  await submit(reopened.record());
+  const replacement = reopened.record();
+  replacement.elements.note.value = '芽が出たよ';
+  await submit(replacement);
   assert.equal(reopened.saved().entries[0].plantId, first.plantId);
   assert.equal(reopened.snapshot().xp, 8);
   assert.equal(reopened.snapshot().observationDays, 1);
+});
+
+test('either height or leaf count alone saves an observation and earns 10 XP', async () => {
+  for (const [field, value] of [['height', '12.5'], ['leaves', '3']]) {
+    const page = await open();
+    const form = page.record();
+    form.elements[field].value = value;
+    await submit(form);
+    assert.equal(page.saved().entries[0][field], Number(value));
+    assert.equal(page.snapshot().xp, 10);
+  }
+});
+
+test('a retained photo alone counts as an observation and earns 10 XP', async () => {
+  const plant = {id:'a', species:'bean', name:'豆'};
+  const entry = {id:'photo', plantId:plant.id, date:'2026-05-09', height:null, leaves:null, note:'', photo:'data:image/jpeg;base64,AAAA'};
+  const page = await open(new Map([[key, JSON.stringify({plants:[plant], entries:[entry]})]]));
+  await submit(page.record(entry.id));
+  assert.deepEqual(page.saved().entries, [entry]);
+  assert.equal(page.snapshot().xp, 10);
 });
 
 test('a measured zero earns 10 XP and is plotted, while a day without a height is skipped', async () => {
@@ -125,6 +186,37 @@ test('a measured zero earns 10 XP and is plotted, while a day without a height i
   assert.doesNotMatch(html, /null|undefined|NaN/);
 });
 
+test('charts and comparison tables skip gaps per metric and preserve legacy measurements', async () => {
+  const plants = ['A','B'].map(id => ({id, name:id, species:'bean', light:'日なた', fertilizer:'あり'}));
+  const row = (plantId, day, height, leaves, note = '') => ({
+    id:plantId + day, plantId, date:'2026-05-0' + day, height, leaves, note, photo:''
+  });
+  const entries = [row('A', 1, 2.5, 1, '最初の葉'), row('A', 2, null, null, '緑色'),
+    row('A', 3, null, 2), row('A', 4, 5, null), row('B', 1, 3, null)];
+  const original = JSON.stringify({plants, entries});
+  const rows = new Map([[key, original]]);
+  const page = await open(rows);
+  const height = page.render('B', 'height');
+  const leaves = page.render('B', 'leaves');
+  for (const html of [height, leaves]) {
+    assert.match(html, /草たけ 2\.5 cm <em>／<\/em> 葉の数 1 枚/);
+    assert.match(html, /最初の葉/);
+    assert.match(html, /緑色/);
+    assert.doesNotMatch(html, /null|undefined|NaN|Infinity/);
+  }
+  const table = html => html.match(/<tbody>(.*?)<\/tbody>/s)[1];
+  assert.equal(height.match(/<circle /g).length, 3);
+  assert.match(table(height), /5月1日<\/th><td>2\.5 cm<\/td><td>3 cm/);
+  assert.match(table(height), /5月4日<\/th><td>5 cm<\/td><td>記録なし/);
+  assert.doesNotMatch(table(height), /5月[23]日/);
+  // B has no leaf counts. A's measurements should still be visible.
+  assert.equal(leaves.match(/<circle /g).length, 2);
+  assert.match(table(leaves), /5月1日<\/th><td>1 枚<\/td><td>記録なし/);
+  assert.match(table(leaves), /5月3日<\/th><td>2 枚<\/td><td>記録なし/);
+  assert.doesNotMatch(table(leaves), /5月[24]日/);
+  assert.equal(rows.get(key), original);
+});
+
 test('a notebook storage failure awards no XP and does not consume the first reward', async () => {
   const page = await open();
   const write = page.localStorage.setItem;
@@ -133,6 +225,7 @@ test('a notebook storage failure awards no XP and does not consume the first rew
     write(name, value);
   };
   const form = page.record();
+  form.elements.note.value = '葉がふえた';
   await submit(form);
   assert.match(form.querySelector('.ob-error').textContent, /保存できません/);
   assert.equal(page.snapshot().xp, 0);
@@ -148,7 +241,9 @@ test('a pending farmer lock cannot close a second form after the first note was 
   const lock = new Promise(resolve => { release = resolve; });
   page.window.navigator.locks.request = (_, action) => lock.then(action);
   page.window.GardenApp.closeModal = () => { closed++; };
-  const saved = submit(page.record());
+  const form = page.record();
+  form.elements.note.value = '葉がふえた';
+  const saved = submit(form);
   assert.equal(page.saved().entries.length, 1);
   assert.equal(closed, 1);
   assert.equal(page.snapshot().xp, 0);

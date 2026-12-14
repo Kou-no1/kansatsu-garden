@@ -215,7 +215,7 @@ test('each XP source announces only a newly attained level and saves it with the
     [36, 2, f => f.claimSeed('rice')],
     [117, 3, f => f.claimTrip('atlas', 'asia')],
     [258, 4, f => f.care('starter-bean', 'water')],
-    [442, 5, f => f.recordObservation({plantId:'pot-a'})]
+    [442, 5, f => f.recordObservation({plantId:'pot-a', note:'つぼみが開いた'})]
   ]) {
     const b = browser();
     const f = await openAtXp(b, xp, target - 1);
@@ -234,30 +234,44 @@ test('each XP source announces only a newly attained level and saves it with the
   }
 });
 
+test('empty observations cannot claim XP or consume a plant’s first reward of the day', async () => {
+  const b = browser();
+  const f = await openFarmer(b);
+  const before = b.rows.get(key);
+  for (const note of [undefined, '', ' 　\n']) {
+    const result = await f.recordObservation({plantId:'pot-a', height:null, leaves:null, photo:'', note});
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'empty');
+    assert.equal(b.rows.get(key), before);
+  }
+  assert.equal(f.snapshot().observationDays, 0);
+  assert.equal((await f.recordObservation({plantId:'pot-a', note:'葉がひらいた'})).xp, 8);
+});
+
 test('observation XP uses device day and plant, with a single measurement or photo bonus including zero', async () => {
   const b = browser();
   const f = await openFarmer(b);
   const photo = 'data:image/jpeg;base64,AA==';
-  const bare = {plantId:'pot-a', date:'2010-01-01', height:null, leaves:null, photo:''};
+  const memo = {plantId:'pot-a', date:'2010-01-01', height:null, leaves:null, photo:'', note:'新しい葉が出た'};
   assert.equal((await f.recordObservation({plantId:''})).reason, 'plant');
   assert.equal(f.snapshot().observationDays, 0);
-  assert.equal((await f.recordObservation(bare)).xp, 8);
-  const duplicate = await f.recordObservation({...bare, date:'2010-01-02', height:5, photo});
+  assert.equal((await f.recordObservation(memo)).xp, 8);
+  const duplicate = await f.recordObservation({...memo, date:'2010-01-02', height:5, photo});
   assert.equal(duplicate.xp, 0);
   assert.equal(duplicate.bonus, 0);
   assert.equal(f.snapshot().xp, 8);
   for (const [i, fields] of [{height:0}, {leaves:0}, {photo}, {height:1.5, leaves:3, photo}].entries()) {
-    const reward = await f.recordObservation({...bare, plantId:'other-' + i, ...fields});
+    const reward = await f.recordObservation({plantId:'other-' + i, ...fields});
     assert.equal(reward.xp, 10);
     assert.equal(reward.bonus, 0);
   }
   assert.equal(f.snapshot().observationDays, 1);
   assert.equal(f.snapshot().xp, 48);
   const reopened = await openFarmer(b);
-  assert.equal((await reopened.recordObservation(bare)).xp, 0);
+  assert.equal((await reopened.recordObservation(memo)).xp, 0);
   assert.equal(reopened.snapshot().xp, 48);
   b.nextDay();
-  assert.equal((await reopened.recordObservation(bare)).xp, 8);
+  assert.equal((await reopened.recordObservation(memo)).xp, 8);
   assert.equal(reopened.snapshot().observationDays, 2);
   assert.equal(reopened.snapshot().xp, 56);
 });
@@ -267,7 +281,7 @@ test('every fifth distinct observation day pays once across gaps, restarts and c
   const [a, other] = await Promise.all([openFarmer(b), openFarmer(b)]);
   for (let day = 1; day <= 10; day++) {
     if (day > 1) b.nextDay(3);
-    const results = await Promise.all([a, other].map(f => f.recordObservation({plantId:'pot-a'})));
+    const results = await Promise.all([a, other].map(f => f.recordObservation({plantId:'pot-a', note:'葉が大きくなった'})));
     const bonus = day % 5 === 0 ? 10 : 0;
     assert.equal(results.filter(r => r.xp > 0).length, 1);
     const paid = results.find(r => r.xp > 0);
@@ -278,7 +292,7 @@ test('every fifth distinct observation day pays once across gaps, restarts and c
     assert.equal(reopened.snapshot().observationDays, day);
     assert.equal(reopened.snapshot().xp, 8 * day + 10 * Math.floor(day / 5));
   }
-  const secondPlant = await other.recordObservation({plantId:'pot-b'});
+  const secondPlant = await other.recordObservation({plantId:'pot-b', note:'葉が丸い'});
   assert.equal(secondPlant.xp, 8);
   assert.equal(secondPlant.bonus, 0);
   assert.equal(other.snapshot().observationDays, 10);
@@ -342,7 +356,7 @@ test('daily care shares six XP across plants and tabs, while actions and other r
   assert(reopened.getPlants().every(p => p.waterDays === 1));
   assert.equal((await reopened.claimTrip('atlas', 'asia')).xp, 3);
   assert.equal((await reopened.claimSeed('moss')).xp, 4);
-  assert.equal((await reopened.recordObservation({plantId:'pot-a'})).xp, 8);
+  assert.equal((await reopened.recordObservation({plantId:'pot-a', note:'芽が出た'})).xp, 8);
   await reopened.buy('fertilizer');
   const capped = await reopened.care('starter-morning', 'fertilizer');
   assert.equal(capped.ok, true);
@@ -364,14 +378,15 @@ test('an unsaved observation award leaves its day and level available for a retr
   const before = b.rows.get(key);
   const write = b.localStorage.setItem;
   b.localStorage.setItem = () => { throw new Error('quota exceeded'); };
-  const failed = await f.recordObservation({plantId:'pot-a'});
+  const observation = {plantId:'pot-a', note:'茎が伸びた'};
+  const failed = await f.recordObservation(observation);
   assert.equal(failed.reason, 'save');
   assert.equal(failed.levelUp, undefined);
   assert.equal(f.snapshot().xp, 32);
   assert.equal(f.snapshot().observationDays, 0);
   assert.equal(b.rows.get(key), before);
   b.localStorage.setItem = write;
-  const retry = await f.recordObservation({plantId:'pot-a'});
+  const retry = await f.recordObservation(observation);
   assert.equal(retry.xp, 8);
   assert.equal(retry.levelUp, 2);
   assert.equal(f.snapshot().observationDays, 1);

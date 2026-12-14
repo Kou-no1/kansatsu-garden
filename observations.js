@@ -171,12 +171,12 @@
     const content = app().modal(entry ? "観察記録を編集" : "観察を記録する", `<form class="ob-form">
       ${plantSelector}${plantFields()}
       <label>観察した日<input type="date" name="date" required max="${today()}" value="${entry?.date || today()}"></label>
-      <p class="ob-muted">数字や写真がなくても、観察した日を残せるよ。</p>
+      <p class="ob-muted">下の4つから、どれか1つ以上を記録しよう。</p>
       <div class="ob-two ob-measure-inputs">
-        <label>草たけ <small>（自由）</small><span class="ob-with-unit"><input name="height" type="number" min="0" max="100000" step="0.1" inputmode="decimal" placeholder="例 12.5"><span>cm</span></span></label>
-        <label>葉の数 <small>（自由）</small><span class="ob-with-unit"><input name="leaves" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="例 4"><span>枚</span></span></label>
+        <label>草たけ <span class="ob-with-unit"><input name="height" type="number" min="0" max="100000" step="0.1" inputmode="decimal" placeholder="例 12.5"><span>cm</span></span></label>
+        <label>葉の数 <span class="ob-with-unit"><input name="leaves" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="例 4"><span>枚</span></span></label>
       </div>
-      <label>気づいたこと <small>（自由）</small><textarea name="note" maxlength="500" rows="2" placeholder="葉の形や色、昨日とのちがいは？"></textarea></label>
+      <label>気づいたこと<textarea name="note" maxlength="500" rows="2" placeholder="葉の形や色、昨日とのちがいは？"></textarea></label>
       <div class="ob-photo-row"><label class="ob-upload">${icon("camera")} 写真を選ぶ<input type="file" accept="image/*" name="upload"></label><span class="ob-upload-info">写真は１枚まで</span><button type="button" class="ob-text-button" data-remove-photo hidden>写真をはずす</button></div>
       <img class="ob-preview" alt="観察の写真" hidden>
       <p class="ob-same-date" aria-live="polite"></p><p class="ob-error" role="alert"></p>
@@ -216,6 +216,7 @@
       showPhoto(activeEntry?.photo);
     }
     syncEntry();
+    form.addEventListener("input", () => { error.textContent = ""; });
     controls.plantId?.addEventListener("change", syncEntry);
     // A new date with no existing record retains measurements already entered.
     controls.date.addEventListener("change", () => {
@@ -249,6 +250,17 @@
     form.addEventListener("submit", async event => {
       event.preventDefault();
       if (submit.disabled) return;
+      const observation = {
+        height: controls.height.value === "" ? null : Number(controls.height.value),
+        leaves: controls.leaves.value === "" ? null : Number(controls.leaves.value),
+        note: controls.note.value.trim(), photo
+      };
+      const check = window.GardenFarmer.checkObservation(observation);
+      if (!check.ok) {
+        error.textContent = check.message;
+        submit.scrollIntoView({block: "nearest"});
+        return;
+      }
       const fresh = read();
       const addingPlant = !controls.plantId || controls.plantId.value === "new";
       const plant = addingPlant ? makePlant(form, fresh) : fresh.plants.find(item => item.id === controls.plantId.value);
@@ -263,10 +275,7 @@
         return;
       }
       if (addingPlant) fresh.plants.push(plant);
-      const row = {id: entry?.id || existing?.id || newId(), plantId: plant.id, date,
-        height: controls.height.value === "" ? null : Number(controls.height.value),
-        leaves: controls.leaves.value === "" ? null : Number(controls.leaves.value),
-        note: controls.note.value.trim(), photo};
+      const row = {id: entry?.id || existing?.id || newId(), plantId: plant.id, date, ...observation};
       const index = fresh.entries.findIndex(item => item.id === row.id);
       if (index < 0) fresh.entries.push(row);
       else fresh.entries[index] = row;
@@ -282,11 +291,11 @@
     });
   }
 
-  function measurementText(row) {
+  function measurementText(row, separator = "・") {
     const parts = [];
     if (Number.isFinite(row.height)) parts.push(`草たけ ${row.height} cm`);
     if (Number.isFinite(row.leaves)) parts.push(`葉の数 ${row.leaves} 枚`);
-    return parts.join("・") || "観察したよ";
+    return parts.join(separator) || "観察したよ";
   }
 
   function readout(value, unit) {
@@ -324,7 +333,7 @@
       return `<g class="${style}"><polyline points="${points.map(p => x(p.day) + "," + y(p.value)).join(" ")}"/>${points.map(p => `<circle cx="${x(p.day)}" cy="${y(p.value)}" r="${index ? 3 : 4.5}"><title>${esc(series[index].plant.name)}　${dateLabel(p.date, true)}　${p.value} ${unit}</title></circle>`).join("")}</g>`;
     }).join("");
     let table = "";
-    if (series.length > 1 && sets.every(set => set.length)) {
+    if (series.length > 1) {
       const values = sets.map(set => new Map(set.map(point => [point.day, point])));
       const rows = days.map(day => {
         const cells = values.map(set => set.get(day));
@@ -347,7 +356,7 @@
     return `<div class="ob-titlebar"><div><h1>かんさつノート</h1><p>本物の植物の育ち方を、記録してくらべよう。</p></div>
       <button class="ob-primary" type="button" data-ob="record">${icon("plus")}観察を記録</button></div>
       ${plant ? "" : `<section class="ob-panel ob-welcome"><div class="ob-welcome-art">${app().art("sunflower", 2)}</div>
-        <div><h2>最初の観察をはじめよう</h2><p>葉の色や形をよく見てみよう。観察した日だけでも記録できるよ。<br>草たけや葉の数、気づいたことや写真も残せるよ。</p>
+        <div><h2>最初の観察をはじめよう</h2><p>葉の色や形をよく見てみよう。<br>草たけ・葉の数・写真・気づいたことのうち、1つだけでも記録できるよ。</p>
         <button type="button" class="ob-text-button" data-ob="record">最初の記録をつける ${icon("arrow-right", 16)}</button></div></section>`}`;
   }
 
@@ -379,7 +388,7 @@
       <section class="ob-panel ob-history"><div class="ob-section-head"><h2>観察の記録</h2><span>${records.length} 件</span></div>${records.length ? records.map(row => `<article class="ob-entry">
         <div class="ob-entry-day"><span>${esc(row.date.slice(0, 4))}</span><strong>${dateLabel(row.date)}</strong></div>
         ${row.photo ? `<button class="ob-thumb" type="button" data-photo="${esc(row.id)}" aria-label="${dateLabel(row.date)}の写真をひらく"><img src="${esc(row.photo)}" alt="" loading="lazy"></button>` : ""}
-        <div class="ob-entry-text"><strong>${measurementText(row)}</strong>${row.note ? `<p>${esc(row.note)}</p>` : ""}</div>
+        <div class="ob-entry-text"><strong>${measurementText(row, " <em>／</em> ")}</strong>${row.note ? `<p>${esc(row.note)}</p>` : ""}</div>
         <button type="button" class="ob-text-button" data-edit="${esc(row.id)}" aria-label="${dateLabel(row.date)}の記録を編集">編集</button>
       </article>`).join("") : '<p class="ob-muted">まだ観察の記録がありません。</p>'}</section>`;
     }

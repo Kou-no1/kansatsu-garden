@@ -281,10 +281,22 @@
     return kind === profile(p.species)?.feedKind && p.lastFed === today();
   }
 
+  // The form and the reward ledger use the same rule. A measured zero counts.
+  function checkObservation({height, leaves, photo, note}) {
+    const measured = Number.isFinite(height) || Number.isFinite(leaves) || Boolean(photo);
+    if (!measured && !note?.trim()) {
+      return fail('empty', '草たけ・葉の数・写真・気づいたことの どれか1つを記録しよう');
+    }
+    return ok('', {xp:8 + (measured ? 2 : 0)});
+  }
+
   // Keep only the rewarded IDs here. Editing or deleting a notebook row cannot undo an award.
-  function recordObservation({plantId, height, leaves, photo}) {
+  function recordObservation(row) {
     return mutate(s => {
+      const {plantId} = row;
       if (!plantId) return fail('plant', '観察した鉢をえらんでね。');
+      const observation = checkObservation(row);
+      if (!observation.ok) return observation;
       const day = today();
       const history = s.observedPlantsByDay ??= {};
       const firstToday = !history[day];
@@ -293,8 +305,7 @@
       plants.push(plantId);
       const days = Object.keys(history).length;
       const bonus = firstToday && days % 5 === 0 ? 10 : 0;
-      const measured = Number.isFinite(height) || Number.isFinite(leaves) || Boolean(photo);
-      const xp = (measured ? 10 : 8) + bonus;
+      const xp = observation.xp + bonus;
       s.xp += xp;
       const message = bonus ? '観察が' + days + '日！ ボーナス10をあわせて ' : '';
       return ok(message + '経験値が' + xp + 'ふえたよ。', {xp, bonus});
@@ -330,6 +341,6 @@
     });
   }
 
-  window.GardenFarmer = {init, snapshot, catalog, claimSeed, claimTrip, buy, expand, plant, care, recordObservation, requirement,
+  window.GardenFarmer = {init, snapshot, catalog, claimSeed, claimTrip, buy, expand, plant, care, checkObservation, recordObservation, requirement,
     canPlant:id => checkPlant(cached || initialState(), id), getPlants, isCared};
 })();

@@ -31,6 +31,19 @@
     } catch { return 'offered'; }
   }
 
+  function shouldStartComparison() {
+    // A player can explore without ever accepting or dismissing the rice tour.
+    // The farmer profile and comparison records are created during first play.
+    if (mode !== 'offered') return false;
+    try {
+      return !Object.keys(localStorage).some(name =>
+        name === 'kansatsu-garden.observations.v1' ||
+        name.startsWith('kansatsu-garden.virtual.v1.') ||
+        name.startsWith('kansatsu-garden.japan.v1.') ||
+        name.startsWith('kansatsu-garden.exploration.v1.'));
+    } catch { return true; } // Match the session-only first-play fallback.
+  }
+
   function setMode(next) {
     mode = next;
     try { localStorage.setItem(key, next); } catch { /* The tour also works for this session. */ }
@@ -177,5 +190,5 @@
       requestAnimationFrame(updateMapGuide);
     }
   });
-  window.GardenFirstPlay = {homeCard, open, openInstall, isOffered: () => mode === 'offered'};
+  window.GardenFirstPlay = {homeCard, open, openInstall, isOffered: () => mode === 'offered', shouldStartComparison};
 })();

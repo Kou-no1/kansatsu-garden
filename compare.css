@@ -122,6 +122,11 @@
 .cp-sprout { transform:scale(.52); }
 .cp-healthy { filter:saturate(1.15) hue-rotate(12deg); }
 .cp-small { transform:scale(.56); }
+/* Both plants now use leafy.webp. Keep only the upper three leaves without fertilizer. */
+.cp-small .plant-art {
+  clip-path:polygon(0 0, 100% 0, 100% 48%, 61% 48%, 58% 52%, 58% 65%, 64% 100%,
+    32% 100%, 42% 65%, 43% 50%, 40% 47%, 0 47%);
+}
 .cp-leggy { transform:scale(.48,1.19); filter:sepia(.66) saturate(1.9) brightness(1.14); }
 .cp-wilted { transform:rotate(47deg) scale(.62,.5); filter:saturate(.5); }
 .cp-reading { top:auto; bottom:5px; left:auto; background:#fffef3; border:1px solid #e1ca96; z-index:3; }

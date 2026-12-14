@@ -44,8 +44,24 @@ function expected(pot, day) {
   if (day < 5) return [1, 'sprout'];
   if (!pot.light) return [2, 'leggy'];
   if (!pot.fertilizer) return [2, 'small'];
-  return [day < 7 ? 2 : 3, 'healthy'];
+  return [2, 'healthy'];
 }
+
+test('the week ends with leaves on both light treatments, while pods remain available in the garden', () => {
+  const window = {};
+  for (const file of ['species.js', 'growth-art.js', 'compare.js']) run(file, {window});
+  const {GardenCompare, GardenGrowthArt} = window;
+  const pots = [cases[0].pot, {...cases[0].pot, light:false}];
+  for (const day of [5, 6, 7]) {
+    const results = GardenCompare.compare(pots, day);
+    assert.deepEqual(Array.from(results, result => result.growth), ['healthy', 'leggy']);
+    for (const result of results) {
+      assert.equal(result.stage, 2);
+      assert.equal(GardenGrowthArt.file('bean', result.stage), 'leafy');
+    }
+  }
+  assert.equal(GardenGrowthArt.file('bean', 3), 'bean');
+});
 
 test('all 32 × 32 pairs grow independently and only one factor on one pot may change', () => {
   const {compare, canChange} = engine();

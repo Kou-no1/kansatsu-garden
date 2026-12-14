@@ -188,7 +188,7 @@
 
   function currentPage() {
     const fragment = location.hash.slice(1).split('/')[0];
-    if (fragment === 'compare' || (!fragment && window.GardenFirstPlay.isOffered())) return 'compare';
+    if (fragment === 'compare' || (!location.hash && window.GardenFirstPlay.shouldStartComparison())) return 'compare';
     return ['book','notebook','atlas','japan','shop'].includes(fragment) ? fragment : 'garden';
   }
 

@@ -27,7 +27,8 @@
       if (day < 5) return {stage:1, growth:'sprout'};
       if (!pot.light) return {stage:2, growth:'leggy'};
       if (!pot.fertilizer) return {stage:2, growth:'small'};
-      return {stage:day < lastDay ? 2 : 3, growth:'healthy'};
+      // The seven-day comparison ends with leaves, before pods form.
+      return {stage:2, growth:'healthy'};
     });
   }
 
@@ -38,12 +39,11 @@
   // Illustrative readings belong to stages, not a numerical growth simulation.
   const readings = {
     seed:[0, 0, '芽が出ない'], sprout:[3, 2, '芽が出た！'],
-    healthy:[16, 8, 'よく育った！'], leggy:[21, 5, 'ひょろひょろ…'],
-    small:[8, 5, '葉が少ない'], wilted:[4, 5, 'しおれた…']
+    healthy:[11, 5, '葉がひらいた！'], leggy:[21, 5, 'ひょろひょろ…'],
+    small:[8, 3, '葉が少ない'], wilted:[4, 5, 'しおれた…']
   };
 
   function reading({stage, growth}) {
-    if (growth === 'healthy' && stage === 2) return [11, 5, '葉がひらいた！'];
     if (growth === 'wilted' && stage === 1) return [2, 2, 'しおれた…'];
     return readings[growth];
   }

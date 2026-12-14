@@ -359,6 +359,9 @@
       </article>`).join("") : '<p class="ob-muted">まだ観察の記録がありません。</p>'}</section>`;
     }
     root.innerHTML = '<div class="ob-page">' + html + '</div>';
+    const notes = window.GardenCompare.notebook();
+    if (location.hash === '#notebook/compare') root.querySelector('.ob-titlebar').insertAdjacentHTML('afterend', notes);
+    else root.querySelector('.ob-page').insertAdjacentHTML('beforeend', notes);
     root.querySelectorAll('[data-ob="record"]').forEach(button => button.addEventListener("click", () => openRecord(plant?.id)));
     root.querySelector('[data-ob="plant"]')?.addEventListener("click", openNewPlant);
     root.querySelector('[data-control="plant"]')?.addEventListener("change", event => {

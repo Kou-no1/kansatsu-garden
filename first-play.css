@@ -10,10 +10,18 @@
 .fp-intro p { font-size:14px; }
 .fp-card-actions, .fp-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px 13px; }
 .fp-card-actions { margin-left:auto; justify-content:flex-end; }
+[data-fp] { min-height:48px; min-width:48px; }
+.fp-next .ui-icon { color:#29472d; transform:rotate(-22deg); }
+@media (prefers-reduced-motion:no-preference) {
+  .fp-next .ui-icon { animation:fp-tap 1.5s ease-in-out 3; }
+}
+@keyframes fp-tap {
+  35%,65% { transform:translate(-3px,-3px) rotate(-22deg) scale(.9); }
+}
 .fp-link { background:none; border:none; padding:8px 2px; color:#395e40; text-decoration:underline; text-underline-offset:3px; font-size:13px; font-weight:700; }
 .fp-card-actions > [data-fp="hide"] { color:#5d685b; font-size:12px; }
 .fp-tour, .fp-install { display:grid; gap:16px; }
-.fp-tour > .fp-link, .fp-install > button { justify-self:start; }
+.fp-install > button { justify-self:start; }
 .fp-trip-intro, .fp-app-heading { display:flex; gap:16px; align-items:center; }
 .fp-trip-intro { background:#f0f5e9; border-radius:13px; padding:10px 15px; }
 .fp-trip-intro .plant-art { width:76px; height:72px; }
@@ -41,7 +49,7 @@
   .fp-portrait { width:50px; height:50px; }
   .fp-intro h2 { font-size:16px; }.fp-intro p { font-size:12px; }
   .fp-card-actions { gap:3px 10px; }
-  .fp-card-actions .button, .fp-map .button { min-height:37px; padding:6px 10px; font-size:13px; }
+  .fp-card-actions .button, .fp-map .button { padding:6px 10px; font-size:13px; }
   .fp-card-actions .fp-link { font-size:12px; }
   .fp-map { gap:7px 12px; padding:10px; }
   .fp-map > span { flex-basis:100%; }

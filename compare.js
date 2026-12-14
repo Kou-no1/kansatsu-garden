@@ -52,6 +52,10 @@
     return {day:0, pots:names.map(() => Object.fromEntries(keys.map(key => [key, true])))};
   }
 
+  function restart({records, unlocked, day}) {
+    return {...newTrial(), records, saved:false, unlocked:unlocked || day === lastDay};
+  }
+
   function validRecord(record) {
     return Array.isArray(record?.plants) && Array.isArray(record.entries) &&
       record.plants.length === 2 && record.entries.length === 2 &&
@@ -93,6 +97,21 @@
     return (pot.sprouted ? '芽が出てから' : '') + conditions[key][2];
   }
 
+  // compare.v1 stores the treatment before the full-width space in each note.
+  // The result text and measurements have changed between versions.
+  function changedCondition({plants, entries}) {
+    const [a, b] = plants;
+    if (a.light && b.light && a.light !== b.light) return 'light';
+    if (a.fertilizer && b.fertilizer && a.fertilizer !== b.fertilizer) return 'fertilizer';
+    const labels = entries.map(row => row.note.split('　', 1)[0].replace(/^芽が出てから/, ''));
+    if (labels[0] === labels[1]) return null;
+    return keys.find(key => labels.includes(conditions[key][2])) || null;
+  }
+
+  function triedConditions(records) {
+    return new Set(records.map(changedCondition).filter(Boolean));
+  }
+
   // Use the notebook's plant/entry format, kept apart from actual measurements
   // so experiments never create real plants or complete the recording mission.
   function saveResult() {
@@ -112,7 +131,11 @@
   }
 
   function notebook() {
-    if (!state.records.length) return '';
+    const link = `<a href="#compare">くらべる鉢へ ${icon('arrow-right',17)}</a>`;
+    if (!state.records.length) {
+      return `<section class="ob-panel cp-notes"><h2>${icon('notebook')} くらべる鉢</h2>
+        <p>まだ実験していないよ</p>${link}</section>`;
+    }
     const esc = app().escape;
     return `<section class="ob-panel cp-notes"><h2>${icon('notebook')} くらべる鉢の記録</h2>
       <p>インゲンマメの実験・${lastDay}日目（モデル）</p>
@@ -120,11 +143,33 @@
         <summary>${esc(entries[0].date)}　実験 ${state.records.length-i}</summary>
         ${entries.map((row, j) => `<p><b>${names[j]}</b> ${esc(row.note)} <span>草たけ ${row.height} cm ・ 葉 ${row.leaves} 枚</span></p>`).join('')}
       </details>`).join('')}
-      <a href="#compare">くらべる鉢へ ${icon('arrow-right',17)}</a></section>`;
+      ${link}</section>`;
   }
 
   function entrance() {
-    return `<a class="cp-entry" href="#compare"><span>${icon('pot',29)}${icon('pot',29)}</span>くらべる鉢 ${icon('chevron-right',20)}</a>`;
+    const count = triedConditions(state.records).size;
+    return `<a class="cp-entry" href="#compare">
+      <span class="cp-entry-pots">${icon('pot',34)}${icon('pot',34)}</span>
+      <span class="cp-entry-title">くらべる鉢</span>
+      <span class="cp-entry-count">ためした条件 <b>${count}/${keys.length}</b></span>
+      ${icon('chevron-right',22)}</a>`;
+  }
+
+  function progress() {
+    const tried = triedConditions(state.records);
+    const next = keys.find(key => !tried.has(key) && (key !== 'air' || state.unlocked));
+    const message = tried.size === keys.length ? '5つの条件を ぜんぶ ためしたね！' :
+      next ? `つぎは ${conditions[next][0]} を変えてみよう` : '';
+    const chips = keys.map(key => {
+      const name = conditions[key][0];
+      const done = tried.has(key);
+      const locked = key === 'air' && !state.unlocked;
+      const status = done ? 'ためした' : locked ? 'まだ使えない' : 'まだ';
+      return `<li class="${done ? 'cp-tried' : locked ? 'cp-locked' : ''}" aria-label="${name}、${status}">
+        ${done ? icon('check',16) : locked ? icon('lock',15) : ''}${name}</li>`;
+    });
+    return `<div><h2>ためした条件 ${tried.size}/${keys.length}</h2><p>${message}</p></div>
+      <ul>${chips.join('')}</ul>`;
   }
 
   function message(results) {
@@ -177,7 +222,7 @@
     return `<section class="cp-discovery">
       <div><div class="cp-symbols" aria-hidden="true">${icon('sun',27)}${icon('droplet',26)}${icon('warmth',25)}</div>
       <p>光・水・温度のように、<wbr>育ちに関係するものが「条件」。</p></div>
-      <p>豆を2つの入れ物で育てて、1つに箱をかぶせてみよう</p>
+      <p>ほんものの豆を2つの入れ物で育てて、1つに箱をかぶせてみよう</p>
       ${state.unlocked ? '' : '<p class="cp-unlock">' + icon('air') + ' つぎは「空気」も変えられるよ！</p>'}
       ${window.GardenFirstPlay.isOffered() ? `<button type="button" data-fp="open">${icon('globe')}つぎは田んぼへ旅しよう ${icon('arrow-right',16)}</button>` : ''}
     </section>`;
@@ -196,11 +241,12 @@
         </div>
         <div class="cp-controls"></div>
         <div class="cp-actions">
-          <button type="button" data-cp="reset">${icon('restart',19)}もう1回</button>
+          <button type="button" data-cp="reset"></button>
           <button type="button" class="cp-primary" data-cp="next"></button>
-          <a class="cp-primary" href="#notebook/compare" data-cp="notes">${icon('check')}ノートを見る</a>
+          <a href="#notebook/compare" data-cp="notes">${icon('notebook')}ノートを見る</a>
           <button type="button" data-cp="measure">${icon('ruler',19)}はかる</button>
         </div>
+        <section class="cp-progress" aria-live="polite">${progress()}</section>
       </div>
       <div class="cp-after"></div>
       <a class="cp-more" href="#garden">${icon('fence')}もっと遊ぶ ${icon('chevron-right',17)}</a>
@@ -210,6 +256,7 @@
     const action = name => el('[data-cp="' + name + '"]');
     const hint = el('.cp-hint');
     const next = action('next');
+    const reset = action('reset');
     const pair = el('.cp-pair');
     const controls = el('.cp-controls');
     let measured = false;
@@ -231,7 +278,10 @@
       next.dataset.cp = done ? 'save' : 'next';
       next.innerHTML = done ? icon('notebook') + 'ノートに残す' :
         day ? icon('clock',22) + '1日すすめる' : icon('sprout',23) + 'たねをうめる';
-      action('measure').hidden = action('reset').hidden = day === 0;
+      reset.innerHTML = icon('restart',19) + (saved ? 'べつの条件でくらべる' : 'はじめから');
+      reset.classList.toggle('cp-primary', saved);
+      el('.cp-actions').classList.toggle('cp-saved', saved);
+      action('measure').hidden = reset.hidden = day === 0;
       action('measure').setAttribute('aria-pressed', measured);
       action('notes').hidden = !saved;
       el('.cp-after').innerHTML = done ? discovery() : '';
@@ -330,15 +380,19 @@
       else if (!state.saved) {
         saveResult();
         paint();
-        if (state.saved) action('notes').focus({preventScroll:true});
+        if (state.saved) {
+          el('.cp-progress').innerHTML = progress();
+          reset.focus({preventScroll:true});
+        }
       }
     };
     action('measure').onclick = () => { measured = !measured; paint(); };
-    action('reset').onclick = () => {
-      state = {...newTrial(), records:state.records, saved:false, unlocked:state.unlocked || state.day === lastDay};
+    reset.onclick = () => {
+      state = restart(state);
       measured = false;
       persist(state);
       paint();
+      el('.cp-progress').innerHTML = progress();
       next.focus({preventScroll:true});
     };
     paint();
@@ -347,5 +401,5 @@
   window.addEventListener?.('storage', event => {
     if (!event.key || event.key === storageKey) state = load();
   });
-  window.GardenCompare = {compare, canChange, load, render, entrance, notebook};
+  window.GardenCompare = {compare, canChange, load, changedCondition, triedConditions, restart, render, entrance, notebook};
 })();

@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const code = fs.readFileSync(path.join(__dirname, '..', 'first-play.js'), 'utf8');
 const tour = 'kansatsu-garden.first-play.v1';
+const farmer = 'kansatsu-garden.farmer.v1';
 
 function open(rows) {
   const localStorage = {
@@ -34,11 +35,47 @@ test('an ignored tour does not redirect returning players away from their garden
   }
 });
 
-test('first play and comparison saves alone still open the comparison', () => {
+test('an offered tour stays on the garden after the first farmer action', () => {
+  for (const revision of [2, 5]) {
+    const profile = JSON.stringify({revision, xp:4, gold:0});
+    const {firstPlay, localStorage} = open({[tour]:'offered', [farmer]:profile});
+    assert.equal(firstPlay.shouldStartComparison(), false);
+    assert.equal(localStorage[tour], 'offered');
+    assert.equal(localStorage[farmer], profile);
+  }
+});
+
+test('the initial farmer revision still opens comparison without changing either save', () => {
+  const profile = '{"revision":1}';
+  const {firstPlay, localStorage} = open({[tour]:'offered', [farmer]:profile});
+  assert.equal(firstPlay.shouldStartComparison(), true);
+  assert.equal(localStorage[tour], 'offered');
+  assert.equal(localStorage[farmer], profile);
+});
+
+test('an unreadable or malformed farmer save leaves the existing garden checks in effect', () => {
+  for (const readDenied of [false, true]) {
+    const profile = readDenied ? '{"revision":5}' : '{';
+    const {firstPlay, localStorage} = open({[tour]:'offered', [farmer]:profile});
+    if (readDenied) {
+      localStorage.getItem = function (key) {
+        if (key === farmer) throw new Error('read denied');
+        return this[key] ?? null;
+      };
+    }
+    assert.equal(firstPlay.shouldStartComparison(), true);
+    localStorage.setItem('kansatsu-garden.observations.v1', '{}');
+    assert.equal(firstPlay.shouldStartComparison(), false);
+    assert.equal(localStorage[tour], 'offered');
+    assert.equal(localStorage[farmer], profile);
+  }
+});
+
+test('a farmer save without a revision and comparison saves alone still open the comparison', () => {
   assert.equal(open({}).firstPlay.shouldStartComparison(), true);
   const {firstPlay, localStorage} = open({
     [tour]:'offered',
-    'kansatsu-garden.farmer.v1':'{}',
+    [farmer]:'{}', // No revision means no evidence of a garden action.
     'kansatsu-garden.compare.v1':'{}',
     'kansatsu-garden.observations.v10':'{}',
     'kansatsu-garden.japan.v10.visit.shikoku':'1'
@@ -46,6 +83,8 @@ test('first play and comparison saves alone still open the comparison', () => {
   assert.equal(firstPlay.shouldStartComparison(), true);
   localStorage.setItem('kansatsu-garden.exploration.v1.visit.asia', '1');
   assert.equal(firstPlay.shouldStartComparison(), false);
+  assert.equal(localStorage[tour], 'offered');
+  assert.equal(localStorage[farmer], '{}');
 });
 
 test('started, dismissed and completed tours stay on the garden even without other data', () => {

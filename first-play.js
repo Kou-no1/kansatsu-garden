@@ -33,8 +33,12 @@
 
   function shouldStartComparison() {
     // A player can explore without ever accepting or dismissing the rice tour.
-    // The farmer profile and comparison records are created during first play.
     if (mode !== 'offered') return false;
+    try {
+      // Revision 1 is created on first load. Watering alone advances it.
+      const profile = JSON.parse(localStorage.getItem('kansatsu-garden.farmer.v1'));
+      if (profile?.revision > 1) return false;
+    } catch { /* Still check the other garden records if this profile is unreadable. */ }
     try {
       return !Object.keys(localStorage).some(name =>
         name === 'kansatsu-garden.observations.v1' ||

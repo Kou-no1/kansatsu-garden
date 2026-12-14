@@ -122,7 +122,7 @@
 .cp-sprout { transform:scale(.52); }
 .cp-healthy { filter:saturate(1.15) hue-rotate(12deg); }
 .cp-small { transform:scale(.56); }
-/* Both plants now use leafy.webp. Keep only the upper three leaves without fertilizer. */
+/* 肥料なしの株は上の葉3枚だけを見せる。leafy.webp を差し替えたら座標を見直すこと。 */
 .cp-small .plant-art {
   clip-path:polygon(0 0, 100% 0, 100% 48%, 61% 48%, 58% 52%, 58% 65%, 64% 100%,
     32% 100%, 42% 65%, 43% 50%, 40% 47%, 0 47%);

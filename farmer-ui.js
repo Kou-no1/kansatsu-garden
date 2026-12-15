@@ -8,15 +8,16 @@
   let pending = false;
 
   function progress(state) {
+    if (state.nextLevelXp === null) return '<div class="fu-progress"><span>いちばん高いレベルだよ！</span></div>';
     const remaining = state.nextLevelXp - state.xp;
     return '<div class="fu-progress"><progress max="' + state.nextLevelXp + '" value="' + state.xp +
-      '" aria-label="ファーマーレベルの経験値"></progress><span>次のレベルまで あと' + remaining + '経験値</span></div>';
+      '" aria-label="ガーデンレベルの経験値"></progress><span>次のレベルまであと' + remaining + '</span></div>';
   }
 
   function homeStatus() {
     const state = farmer().snapshot();
-    return '<section class="fu-status" aria-label="ファーマーのきろく"><div class="fu-level">' +
-      '<span class="fu-emblem">' + icon('sprout',22) + '</span><div><strong>ファーマー Lv.' + state.level + '</strong>' +
+    return '<section class="fu-status" aria-label="庭のきろく"><div class="fu-level">' +
+      '<span class="fu-emblem">' + icon('sprout',22) + '</span><div><strong>ガーデンLv' + state.level + '　' + state.area + '</strong>' +
       progress(state) + '</div></div><div class="fu-stat"><span>' + icon('coin',16) + 'ゴールド</span><strong>' + state.gold + ' G</strong></div>' +
       '<div class="fu-stat"><span>' + icon('fence',16) + '庭の空き</span><strong>' + (state.capacity - state.occupied) + ' 区画</strong></div>' +
       '<a class="fu-shop-link" href="#shop">' + icon('shop',17) + 'ショップへ' + icon('chevron-right',15) + '</a></section>';
@@ -49,7 +50,7 @@
           return '<a href="' + esc(place.href) + '">' + app().art(plant.id) + esc(plant.name) + icon('chevron-right',13) + '</a>';
         }).join('') + '</div>';
     }
-    return '<section class="fu-unlocks"><div><h2>' + icon('sprout',21) + ' ファーマー Lv.' + state.level + '</h2>' +
+    return '<section class="fu-unlocks"><div><h2>' + icon('sprout',21) + ' ガーデンLv' + state.level + '　' + state.area + '</h2>' +
       '<small>これまでの経験値　' + state.xp + '</small>' + progress(state) + '</div><div>' + preview + '</div></section>';
   }
 

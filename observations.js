@@ -47,7 +47,9 @@
     return data.plants.map(plant => {
       const records = data.entries.filter(entry => entry.plantId === plant.id).sort(newest);
       const last = records[0];
-      return {...plant, height: last?.height ?? null, leaves: last?.leaves ?? null,
+      const height = records.find(row => Number.isFinite(row.height))?.height ?? null;
+      const leaves = records.find(row => Number.isFinite(row.leaves))?.leaves ?? null;
+      return {...plant, height, leaves,
         count: records.length, date: last?.date ?? null, photo: last?.photo || ""};
     });
   }
@@ -75,10 +77,9 @@
     }
   }
 
-  function refresh(message) {
+  function finishSave() {
     app().closeModal();
     app().refresh();
-    app().toast(message);
   }
 
   function plantFields() {
@@ -133,7 +134,8 @@
       if (!save(data, form.querySelector(".ob-error"))) return;
       selectedId = plant.id;
       comparisonId = "";
-      refresh("「" + plant.name + "」を庭に加えました");
+      finishSave();
+      app().toast("「" + plant.name + "」を庭に加えました");
     });
   }
 
@@ -171,11 +173,12 @@
     const content = app().modal(entry ? "観察記録を編集" : "観察を記録する", `<form class="ob-form">
       ${plantSelector}${plantFields()}
       <label>観察した日<input type="date" name="date" required max="${today()}" value="${entry?.date || today()}"></label>
+      <p class="ob-muted">下の4つから、どれか1つ以上を記録しよう。</p>
       <div class="ob-two ob-measure-inputs">
-        <label>草たけ <span class="ob-with-unit"><input name="height" type="number" min="0" max="100000" step="0.1" inputmode="decimal" required placeholder="0.0"><span>cm</span></span></label>
-        <label>葉の数 <span class="ob-with-unit"><input name="leaves" type="number" min="0" max="100000" step="1" inputmode="numeric" required placeholder="0"><span>枚</span></span></label>
+        <label>草たけ <span class="ob-with-unit"><input name="height" type="number" min="0" max="100000" step="0.1" inputmode="decimal" placeholder="例 12.5"><span>cm</span></span></label>
+        <label>葉の数 <span class="ob-with-unit"><input name="leaves" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="例 4"><span>枚</span></span></label>
       </div>
-      <label>気づいたこと <small>（自由）</small><textarea name="note" maxlength="500" rows="2" placeholder="葉の形や色、昨日とのちがいは？"></textarea></label>
+      <label>気づいたこと<textarea name="note" maxlength="500" rows="2" placeholder="葉の形や色、昨日とのちがいは？"></textarea></label>
       <div class="ob-photo-row"><label class="ob-upload">${icon("camera")} 写真を選ぶ<input type="file" accept="image/*" name="upload"></label><span class="ob-upload-info">写真は１枚まで</span><button type="button" class="ob-text-button" data-remove-photo hidden>写真をはずす</button></div>
       <img class="ob-preview" alt="観察の写真" hidden>
       <p class="ob-same-date" aria-live="polite"></p><p class="ob-error" role="alert"></p>
@@ -215,6 +218,7 @@
       showPhoto(activeEntry?.photo);
     }
     syncEntry();
+    form.addEventListener("input", () => { error.textContent = ""; });
     controls.plantId?.addEventListener("change", syncEntry);
     // A new date with no existing record retains measurements already entered.
     controls.date.addEventListener("change", () => {
@@ -245,9 +249,20 @@
       submit.disabled = false;
       error.textContent = "";
     });
-    form.addEventListener("submit", event => {
+    form.addEventListener("submit", async event => {
       event.preventDefault();
       if (submit.disabled) return;
+      const observation = {
+        height: controls.height.value === "" ? null : Number(controls.height.value),
+        leaves: controls.leaves.value === "" ? null : Number(controls.leaves.value),
+        note: controls.note.value.trim(), photo
+      };
+      const check = window.GardenFarmer.checkObservation(observation);
+      if (!check.ok) {
+        error.textContent = check.message;
+        submit.scrollIntoView({block: "nearest"});
+        return;
+      }
       const fresh = read();
       const addingPlant = !controls.plantId || controls.plantId.value === "new";
       const plant = addingPlant ? makePlant(form, fresh) : fresh.plants.find(item => item.id === controls.plantId.value);
@@ -262,23 +277,40 @@
         return;
       }
       if (addingPlant) fresh.plants.push(plant);
-      const row = {id: entry?.id || existing?.id || newId(), plantId: plant.id, date,
-        height: Number(controls.height.value), leaves: Number(controls.leaves.value), note: controls.note.value.trim(), photo};
+      const row = {id: entry?.id || existing?.id || newId(), plantId: plant.id, date, ...observation};
       const index = fresh.entries.findIndex(item => item.id === row.id);
+      const newToday = index < 0 && !activeEntry && date === today();
       if (index < 0) fresh.entries.push(row);
       else fresh.entries[index] = row;
       if (!save(fresh, error)) return;
+      submit.disabled = true;
       if (selectedId !== plant.id) comparisonId = "";
       selectedId = plant.id;
-      refresh("「" + plant.name + "」の観察を保存しました");
+      // Another tab can hold the farmer lock. Finish this form before waiting for it.
+      finishSave();
+      const reward = newToday ? await window.GardenFarmer.recordObservation(row) : null;
+      app().toast(reward?.xp > 0 ? "「" + plant.name + "」の観察を保存したよ。 " + reward.message : "観察を保存したよ");
     });
+  }
+
+  function measurementText(row, separator = "・") {
+    const parts = [];
+    if (Number.isFinite(row.height)) parts.push(`草たけ ${row.height} cm`);
+    if (Number.isFinite(row.leaves)) parts.push(`葉の数 ${row.leaves} 枚`);
+    return parts.join(separator) || "観察したよ";
+  }
+
+  function readout(value, unit) {
+    return Number.isFinite(value) ? `${value} <small>${unit}</small>` : '<small>―</small>';
   }
 
   function graph(series) {
     const unit = metric === "height" ? "cm" : "枚";
-    const sets = series.map(s => s.entries.map(row => ({day: dateNumber(row.date), date: row.date, value: row[metric]})).sort((a, b) => a.day - b.day));
+    const label = metric === "height" ? "草たけ" : "葉の数";
+    const sets = series.map(s => s.entries.filter(row => Number.isFinite(row[metric]))
+      .map(row => ({day: dateNumber(row.date), date: row.date, value: row[metric]})).sort((a, b) => a.day - b.day));
     const points = sets.flat();
-    if (!points.length) return `<div class="ob-no-graph">${icon("sprout", 34)}<p>最初の記録をつけると、ここにグラフができます。</p></div>`;
+    if (!points.length) return `<div class="ob-no-graph">${icon("sprout", 34)}<p>${label}を記録すると、ここにグラフができるよ。</p></div>`;
     const days = [...new Set(points.map(p => p.day))].sort((a, b) => a - b);
     const first = days[0], last = days[days.length - 1];
     const biggest = Math.max(1, ...points.map(p => p.value));
@@ -298,6 +330,7 @@
       return `<text x="${x(day)}" y="188" text-anchor="middle">${date.getUTCMonth() + 1}/${date.getUTCDate()}</text>`;
     }).join("");
     const lines = sets.map((points, index) => {
+      if (!points.length) return "";
       const style = index ? "ob-series ob-series-b" : "ob-series";
       return `<g class="${style}"><polyline points="${points.map(p => x(p.day) + "," + y(p.value)).join(" ")}"/>${points.map(p => `<circle cx="${x(p.day)}" cy="${y(p.value)}" r="${index ? 3 : 4.5}"><title>${esc(series[index].plant.name)}　${dateLabel(p.date, true)}　${p.value} ${unit}</title></circle>`).join("")}</g>`;
     }).join("");
@@ -311,7 +344,10 @@
       }).join("");
       table = `<details class="ob-values"><summary>日ごとの数値をくらべる</summary><table><thead><tr><th scope="col">観察日</th>${series.map(s => `<th scope="col">${esc(s.plant.name)}<small>${conditions(s.plant)}</small></th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></details>`;
     }
-    return `<svg viewBox="0 0 520 200" class="ob-chart" role="img" aria-label="${esc(series.map(s => s.plant.name).join("と"))}の${metric === "height" ? "草たけ" : "葉の数"}の変化"><text x="10" y="13">${unit}</text>${scale}${lines}${dates}</svg>${table}`;
+    const names = series.filter((s, i) => sets[i].length).map(s => s.plant.name);
+    const missing = series.find((s, i) => !sets[i].length);
+    const hint = missing ? `<p class="ob-muted">「${esc(missing.plant.name)}」の${label}も記録すると、くらべられるよ。</p>` : "";
+    return `<svg viewBox="0 0 520 200" class="ob-chart" role="img" aria-label="${esc(names.join("と"))}の${label}の変化"><text x="10" y="13">${unit}</text>${scale}${lines}${dates}</svg>${table}${hint}`;
   }
 
   function conditions(plant) {
@@ -322,7 +358,7 @@
     return `<div class="ob-titlebar"><div><h1>かんさつノート</h1><p>本物の植物の育ち方を、記録してくらべよう。</p></div>
       <button class="ob-primary" type="button" data-ob="record">${icon("plus")}観察を記録</button></div>
       ${plant ? "" : `<section class="ob-panel ob-welcome"><div class="ob-welcome-art">${app().art("sunflower", 2)}</div>
-        <div><h2>最初の観察をはじめよう</h2><p>育てている植物の草たけをはかって、葉の数をかぞえてみよう。<br>日当たりや肥料のちがう鉢も、ひとつずつ登録できるよ。</p>
+        <div><h2>最初の観察をはじめよう</h2><p>葉の色や形をよく見てみよう。<br>草たけ・葉の数・写真・気づいたことのうち、1つだけでも記録できるよ。</p>
         <button type="button" class="ob-text-button" data-ob="record">最初の記録をつける ${icon("arrow-right", 16)}</button></div></section>`}`;
   }
 
@@ -339,7 +375,6 @@
       comparisonId = peer?.id || "";
       const series = [{plant, entries: records}];
       if (peer) series.push({plant: peer, entries: data.entries.filter(entry => entry.plantId === peer.id)});
-      const last = records[0];
       const mapLink = window.GardenMaps.placesFor(plant.species).map(({map,href}) =>
         '<a class="ob-map-link" href="' + esc(href) + '">' + icon('globe',15) + ' この植物を' + map.name + 'で見る</a>'
       ).join('');
@@ -348,13 +383,13 @@
       <div class="ob-segment" role="group" aria-label="グラフに表示するもの">${[["height", "草たけ"], ["leaves", "葉の数"]].map(([key, label]) => `<button type="button" data-metric="${key}" aria-pressed="${metric === key}">${label}</button>`).join("")}</div></div>
       <div class="ob-chart-legend">${series.map((s, i) => `<span><i class="ob-line ob-line-${i}"></i>${esc(s.plant.name)} <small>${conditions(s.plant)}</small></span>`).join("")}</div>
       ${graph(series)}
-      ${peers.length ? `<label class="ob-compare">条件をくらべる<select data-control="peer"><option value="">くらべる鉢を選ぶ</option>${peers.map(p => `<option value="${esc(p.id)}"${p.id === comparisonId ? " selected" : ""}>${esc(p.name)}（${conditions(p)}）</option>`).join("")}</select></label>${peer && !series[1].entries.length ? '<p class="ob-muted">くらべる鉢には、まだ記録がありません。</p>' : ""}` : `<p class="ob-tip">同じ種類の鉢をふやすと、条件による育ち方のちがいをくらべられます。</p>`}</section>
-      <section class="ob-panel ob-latest"><h2>いまのすがた</h2><div class="ob-specimen">${last?.photo ? `<img src="${esc(last.photo)}" alt="${esc(plant.name)}の観察写真">` : app().measuredPlant(plant, app().measurementScale(plants))}</div>
-        <h3>${esc(plant.name)}</h3><p class="ob-muted">${conditions(plant)}</p><dl class="ob-readout"><div><dt>草たけ</dt><dd>${last?.height ?? "－"} <small>cm</small></dd></div><div><dt>葉の数</dt><dd>${last?.leaves ?? "－"} <small>枚</small></dd></div></dl>${mapLink}</section></div>
+      ${peers.length ? `<label class="ob-compare">条件をくらべる<select data-control="peer"><option value="">くらべる鉢を選ぶ</option>${peers.map(p => `<option value="${esc(p.id)}"${p.id === comparisonId ? " selected" : ""}>${esc(p.name)}（${conditions(p)}）</option>`).join("")}</select></label>` : `<p class="ob-tip">同じ種類の鉢をふやすと、条件による育ち方のちがいをくらべられます。</p>`}</section>
+      <section class="ob-panel ob-latest"><h2>いまのすがた</h2><div class="ob-specimen">${plant.photo ? `<img src="${esc(plant.photo)}" alt="${esc(plant.name)}の観察写真">` : app().measuredPlant(plant, app().measurementScale(plants))}</div>
+        <h3>${esc(plant.name)}</h3><p class="ob-muted">${conditions(plant)}</p><dl class="ob-readout"><div><dt>草たけ</dt><dd>${readout(plant.height, "cm")}</dd></div><div><dt>葉の数</dt><dd>${readout(plant.leaves, "枚")}</dd></div></dl>${mapLink}</section></div>
       <section class="ob-panel ob-history"><div class="ob-section-head"><h2>観察の記録</h2><span>${records.length} 件</span></div>${records.length ? records.map(row => `<article class="ob-entry">
         <div class="ob-entry-day"><span>${esc(row.date.slice(0, 4))}</span><strong>${dateLabel(row.date)}</strong></div>
         ${row.photo ? `<button class="ob-thumb" type="button" data-photo="${esc(row.id)}" aria-label="${dateLabel(row.date)}の写真をひらく"><img src="${esc(row.photo)}" alt="" loading="lazy"></button>` : ""}
-        <div class="ob-entry-text"><strong>草たけ ${row.height} cm <em>／</em> 葉の数 ${row.leaves} 枚</strong>${row.note ? `<p>${esc(row.note)}</p>` : ""}</div>
+        <div class="ob-entry-text"><strong>${measurementText(row, " <em>／</em> ")}</strong>${row.note ? `<p>${esc(row.note)}</p>` : ""}</div>
         <button type="button" class="ob-text-button" data-edit="${esc(row.id)}" aria-label="${dateLabel(row.date)}の記録を編集">編集</button>
       </article>`).join("") : '<p class="ob-muted">まだ観察の記録がありません。</p>'}</section>`;
     }
@@ -383,7 +418,7 @@
     root.querySelectorAll("[data-edit]").forEach(button => button.addEventListener("click", () => openRecord(plant.id, button.dataset.edit)));
     root.querySelectorAll("[data-photo]").forEach(button => button.addEventListener("click", () => {
       const row = data.entries.find(item => item.id === button.dataset.photo);
-      app().modal(plant.name + "の観察写真", `<figure class="ob-photo-detail"><img src="${esc(row.photo)}" alt="${esc(plant.name)}の観察写真"><figcaption>${dateLabel(row.date, true)}　草たけ ${row.height} cm・葉の数 ${row.leaves} 枚${row.note ? `<p>${esc(row.note)}</p>` : ""}</figcaption></figure>`);
+      app().modal(plant.name + "の観察写真", `<figure class="ob-photo-detail"><img src="${esc(row.photo)}" alt="${esc(plant.name)}の観察写真"><figcaption>${dateLabel(row.date, true)}　${measurementText(row)}${row.note ? `<p>${esc(row.note)}</p>` : ""}</figcaption></figure>`);
     }));
   }
 

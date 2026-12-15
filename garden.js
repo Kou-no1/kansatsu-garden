@@ -70,8 +70,8 @@
       '<button type="button" class="button primary" data-first-guide>' + icon('globe',18) + 'はじめての庭たび</button>' +
       '<section><span class="guide-icon teal">' + icon('globe',23) + '</span><div><h3>地図で植物に会いに行く</h3><p>日本地図と世界地図から、行きたい地方や地域を選ぼう。植物が育つ場所を見つけて、調査の手がかりをもとに答えると、スタンプが手に入ります。</p></div></section>' +
       '<section><span class="guide-icon amber">' + icon('sprout',23) + '</span><div><h3>旅先の植物を庭で育てる</h3><p>植物のひみつを読んでクイズに答えよう。正解すると、種や苗を庭に持ち帰れます。訪問でもらったゴールドは、ショップで肥料や環境をととのえる道具に使えます。</p></div></section>' +
-      '<section><span class="guide-icon lilac">' + icon('sparkle',22) + '</span><div><h3>自分のペースでおせわする</h3><p>おせわすると経験値がたまり、ファーマーレベルが上がると育てられる種類が増えます。おやすみした日も、庭の植物はそのまま育ちます。</p></div></section>' +
-      '<section><span class="guide-icon teal">' + icon('pen',22) + '</span><div><h3>実物を観察する</h3><p>草たけと葉の数をはかって、「観察を記録する」に書こう。写真や気づきも残せます。「実物の庭」の草たけと葉が記録に合わせて変わります。</p></div></section>' +
+      '<section><span class="guide-icon lilac">' + icon('sparkle',22) + '</span><div><h3>庭でおせわする</h3><p>水やりで経験値が2、用品で3ふえるよ。あわせて1日6まで。ガーデンLvが上がると、育てられる植物もふえるよ。おやすみしても、植物は育つよ。</p></div></section>' +
+      '<section><span class="guide-icon teal">' + icon('pen',22) + '</span><div><h3>実物を観察する</h3><p>今日の観察を新しく記録すると、ひと株につき1日1回、経験値が8ふえるよ。草たけ、葉の数、写真のどれかを入れると、さらに2。今日の記録をつけた日が5日たまるごとに、あと10もらえるよ。</p></div></section>' +
       '<section><span class="guide-icon lilac">' + icon('chart',22) + '</span><div><h3>育ち方をくらべる</h3><p>同じ種類の鉢を2つ用意し、日当たりか肥料のどちらか一つだけを変えてみよう。「かんさつノート」で2つの鉢を選ぶと、成長を同じグラフでくらべられます。</p></div></section>' +
       '<section><span class="guide-icon amber">' + icon('book',22) + '</span><div><h3>植物のひみつを見つける</h3><p>「植物ずかん」で育つ場所や体のつくりを調べよう。クイズに正解すると、図鑑に正解の印がつきます。</p></div></section>' +
       '<button type="button" class="button" data-adult-guide>先生・保護者</button></div>');
@@ -93,6 +93,9 @@
 
   function measuredPlant(plant, maxHeight) {
     if (!plant.count) return '<div class="unmeasured">' + icon('pot',43) + '<small>これから観察</small></div>';
+    if (!Number.isFinite(plant.height) || !Number.isFinite(plant.leaves)) {
+      return '<div class="unmeasured">' + icon('pot',43) + '<small>観察したよ</small></div>';
+    }
     const height = Math.min(100, 100*(plant.height||0)/maxHeight);
     const leaves = Math.max(0, Number(plant.leaves)||0);
     const leavesPerMark = Math.max(1, Math.ceil(leaves/64));
@@ -113,7 +116,10 @@
   }
 
   function realCard(plant, maxHeight) {
-    const details = plant.count ? escape(plant.height) + ' cm ・ 葉 ' + escape(plant.leaves) + ' 枚' : '最初の観察をしよう';
+    const measurements = [];
+    if (Number.isFinite(plant.height)) measurements.push(plant.height + ' cm');
+    if (Number.isFinite(plant.leaves)) measurements.push('葉 ' + plant.leaves + ' 枚');
+    const details = measurements.join(' ・ ') || (plant.count ? '記録ずみ' : '最初の観察をしよう');
     return '<button type="button" class="plant-card theme-bean" data-observe="' + escape(plant.id) + '" aria-label="' + escape(plant.name) + 'を記録する">' +
       '<span class="card-scene"><span class="stage-tag">' + icon('sun',13) + escape(plant.light) + '・肥料' + escape(plant.fertilizer) + '</span>' +
       measuredPlant(plant, maxHeight) + '</span><span class="card-info"><strong>' + escape(plant.name) + '</strong><span class="card-sub">' + icon('ruler',14) + details +
@@ -168,15 +174,16 @@
     const fullDate = now.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'long'});
     const illustrationDate = fullDate.replace(/日([日月火水木金土])曜日$/, '日　$1曜日');
     const gardenRows = plants.length ? '<div class="garden-grid">' + plants.map(p=>real?realCard(p,maxHeight):virtualCard(p)).join('') + '</div>' :
-      '<div class="empty-garden">' + art('bean',1) + '<div><h3>最初の鉢を観察しよう</h3><p>草たけと葉の数を記録すると、ここに植物が育ちます。</p><button type="button" class="text-link" data-action="record">' + icon('pen',16) + '観察を記録する</button></div></div>';
-    main.innerHTML = compare.entrance() + '<section class="hero" aria-labelledby="hero-title"><img class="hero-illustration" src="assets/hero.webp" alt=""><div class="hero-copy"><span class="hero-date">' +
+      '<div class="empty-garden">' + art('bean',1) + '<div><h3>最初の鉢を観察しよう</h3><p>気づいたことや写真を のこそう。</p><button type="button" class="text-link" data-action="record">' + icon('pen',16) + '観察を記録する</button></div></div>';
+    main.innerHTML = compare.entrance() + window.GardenFarmerUI.homeStatus() +
+      '<section class="hero" aria-labelledby="hero-title"><img class="hero-illustration" src="assets/hero.webp" alt=""><div class="hero-copy"><span class="hero-date">' +
       icon('sun',18) + escape(illustrationDate) + '</span><h1 id="hero-title">わたしの庭</h1><p>' +
       (real ? '育てている植物の、今日の発見を記録しよう。' : '地図で出会った植物を、ここで育てよう。') + '</p>' +
       '<div class="hero-actions">' + (real
         ? '<button class="button primary hero-button" type="button" data-action="record">' + icon('pen',18) + '観察を記録する</button><a class="hero-atlas-link" href="#japan">' + icon('globe',18) + '日本地図へ</a>'
         : '<a class="button primary hero-button" href="#japan">' + icon('globe',18) + '地図で旅に出る</a><button class="hero-atlas-link" type="button" data-action="record">' + icon('pen',18) + '観察を記録する</button>') +
       '</div></div></section>' +
-      (real ? '' : window.GardenFirstPlay.homeCard() + window.GardenFarmerUI.homeStatus()) +
+      (real ? '' : window.GardenFirstPlay.homeCard()) +
       '<div class="dashboard"><section class="grow-section" aria-labelledby="grow-title"><div class="grow-heading"><h2 id="grow-title"><span class="title-icon">' + icon('sprout',25) +
       '</span>育てている植物 <span class="plant-count">' + plants.length + '</span></h2><button class="button add-button" type="button" data-action="add">' +
       icon(real?'plus':'sprout',17) + (real?'鉢をふやす':'たねぶくろ') + '</button></div>' +

@@ -71,7 +71,7 @@
       '<section><span class="guide-icon teal">' + icon('globe',23) + '</span><div><h3>地図で植物に会いに行く</h3><p>日本地図と世界地図から、行きたい地方や地域を選ぼう。植物が育つ場所を見つけて、調査の手がかりをもとに答えると、スタンプが手に入ります。</p></div></section>' +
       '<section><span class="guide-icon amber">' + icon('sprout',23) + '</span><div><h3>旅先の植物を庭で育てる</h3><p>植物のひみつを読んでクイズに答えよう。正解すると、種や苗を庭に持ち帰れます。訪問でもらったゴールドは、ショップで肥料や環境をととのえる道具に使えます。</p></div></section>' +
       '<section><span class="guide-icon lilac">' + icon('sparkle',22) + '</span><div><h3>庭でおせわする</h3><p>水やりで経験値が2、用品で3ふえるよ。あわせて1日6まで。ガーデンLvが上がると、育てられる植物もふえるよ。おやすみしても、植物は育つよ。</p></div></section>' +
-      '<section><span class="guide-icon teal">' + icon('pen',22) + '</span><div><h3>実物を観察する</h3><p>気づいたことを記録しよう。ひと株につき1日1回、経験値が8ふえるよ。草たけ、葉の数、写真のどれかを入れると、さらに2。観察した日が5日たまるごとに、あと10もらえるよ。</p></div></section>' +
+      '<section><span class="guide-icon teal">' + icon('pen',22) + '</span><div><h3>実物を観察する</h3><p>今日の観察を新しく記録すると、ひと株につき1日1回、経験値が8ふえるよ。草たけ、葉の数、写真のどれかを入れると、さらに2。今日の記録をつけた日が5日たまるごとに、あと10もらえるよ。</p></div></section>' +
       '<section><span class="guide-icon lilac">' + icon('chart',22) + '</span><div><h3>育ち方をくらべる</h3><p>同じ種類の鉢を2つ用意し、日当たりか肥料のどちらか一つだけを変えてみよう。「かんさつノート」で2つの鉢を選ぶと、成長を同じグラフでくらべられます。</p></div></section>' +
       '<section><span class="guide-icon amber">' + icon('book',22) + '</span><div><h3>植物のひみつを見つける</h3><p>「植物ずかん」で育つ場所や体のつくりを調べよう。クイズに正解すると、図鑑に正解の印がつきます。</p></div></section>' +
       '<button type="button" class="button" data-adult-guide>先生・保護者</button></div>');

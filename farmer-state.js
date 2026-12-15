@@ -298,10 +298,12 @@
       const observation = checkObservation(row);
       if (!observation.ok) return observation;
       const day = today();
+      // A save can wait for another tab's lock across midnight.
+      if (row.date !== day) return ok('', {xp:0, bonus:0, unchanged:true});
       const history = s.observedPlantsByDay ??= {};
       const firstToday = !history[day];
       const plants = history[day] ??= [];
-      if (plants.includes(plantId)) return ok('この鉢の経験値は 今日はもうもらったよ。', {xp:0, bonus:0, unchanged:true});
+      if (plants.includes(plantId)) return ok('', {xp:0, bonus:0, unchanged:true});
       plants.push(plantId);
       const days = Object.keys(history).length;
       const bonus = firstToday && days % 5 === 0 ? 10 : 0;

@@ -47,7 +47,9 @@
     return data.plants.map(plant => {
       const records = data.entries.filter(entry => entry.plantId === plant.id).sort(newest);
       const last = records[0];
-      return {...plant, height: last?.height ?? null, leaves: last?.leaves ?? null,
+      const height = records.find(row => Number.isFinite(row.height))?.height ?? null;
+      const leaves = records.find(row => Number.isFinite(row.leaves))?.leaves ?? null;
+      return {...plant, height, leaves,
         count: records.length, date: last?.date ?? null, photo: last?.photo || ""};
     });
   }
@@ -277,6 +279,7 @@
       if (addingPlant) fresh.plants.push(plant);
       const row = {id: entry?.id || existing?.id || newId(), plantId: plant.id, date, ...observation};
       const index = fresh.entries.findIndex(item => item.id === row.id);
+      const newToday = index < 0 && !activeEntry && date === today();
       if (index < 0) fresh.entries.push(row);
       else fresh.entries[index] = row;
       if (!save(fresh, error)) return;
@@ -285,9 +288,8 @@
       selectedId = plant.id;
       // Another tab can hold the farmer lock. Finish this form before waiting for it.
       finishSave();
-      const reward = await window.GardenFarmer.recordObservation(row);
-      app().toast("「" + plant.name + "」の観察を保存したよ。 " +
-        (reward.ok ? reward.message : "経験値を保存できなかったよ。もう一度 記録を保存してね。"));
+      const reward = newToday ? await window.GardenFarmer.recordObservation(row) : null;
+      app().toast(reward?.xp > 0 ? "「" + plant.name + "」の観察を保存したよ。 " + reward.message : "観察を保存したよ");
     });
   }
 
@@ -373,7 +375,6 @@
       comparisonId = peer?.id || "";
       const series = [{plant, entries: records}];
       if (peer) series.push({plant: peer, entries: data.entries.filter(entry => entry.plantId === peer.id)});
-      const last = records[0];
       const mapLink = window.GardenMaps.placesFor(plant.species).map(({map,href}) =>
         '<a class="ob-map-link" href="' + esc(href) + '">' + icon('globe',15) + ' この植物を' + map.name + 'で見る</a>'
       ).join('');
@@ -383,8 +384,8 @@
       <div class="ob-chart-legend">${series.map((s, i) => `<span><i class="ob-line ob-line-${i}"></i>${esc(s.plant.name)} <small>${conditions(s.plant)}</small></span>`).join("")}</div>
       ${graph(series)}
       ${peers.length ? `<label class="ob-compare">条件をくらべる<select data-control="peer"><option value="">くらべる鉢を選ぶ</option>${peers.map(p => `<option value="${esc(p.id)}"${p.id === comparisonId ? " selected" : ""}>${esc(p.name)}（${conditions(p)}）</option>`).join("")}</select></label>` : `<p class="ob-tip">同じ種類の鉢をふやすと、条件による育ち方のちがいをくらべられます。</p>`}</section>
-      <section class="ob-panel ob-latest"><h2>いまのすがた</h2><div class="ob-specimen">${last?.photo ? `<img src="${esc(last.photo)}" alt="${esc(plant.name)}の観察写真">` : app().measuredPlant(plant, app().measurementScale(plants))}</div>
-        <h3>${esc(plant.name)}</h3><p class="ob-muted">${conditions(plant)}</p><dl class="ob-readout"><div><dt>草たけ</dt><dd>${readout(last?.height, "cm")}</dd></div><div><dt>葉の数</dt><dd>${readout(last?.leaves, "枚")}</dd></div></dl>${mapLink}</section></div>
+      <section class="ob-panel ob-latest"><h2>いまのすがた</h2><div class="ob-specimen">${plant.photo ? `<img src="${esc(plant.photo)}" alt="${esc(plant.name)}の観察写真">` : app().measuredPlant(plant, app().measurementScale(plants))}</div>
+        <h3>${esc(plant.name)}</h3><p class="ob-muted">${conditions(plant)}</p><dl class="ob-readout"><div><dt>草たけ</dt><dd>${readout(plant.height, "cm")}</dd></div><div><dt>葉の数</dt><dd>${readout(plant.leaves, "枚")}</dd></div></dl>${mapLink}</section></div>
       <section class="ob-panel ob-history"><div class="ob-section-head"><h2>観察の記録</h2><span>${records.length} 件</span></div>${records.length ? records.map(row => `<article class="ob-entry">
         <div class="ob-entry-day"><span>${esc(row.date.slice(0, 4))}</span><strong>${dateLabel(row.date)}</strong></div>
         ${row.photo ? `<button class="ob-thumb" type="button" data-photo="${esc(row.id)}" aria-label="${dateLabel(row.date)}の写真をひらく"><img src="${esc(row.photo)}" alt="" loading="lazy"></button>` : ""}

@@ -25,6 +25,7 @@
     'arrow-right':'<path d="M4 12h15m-6-6 6 6-6 6"/>',
     clipboard:'<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2.5" width="6" height="5" rx="1.5"/><path d="m8.5 14 2.1 2.1 4.8-5"/>',
     check:'<path d="m4 12 5.2 5.3L20 6.6"/>',
+    lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
     sparkle:'<path d="m10 3 1.9 5.9L18 11l-6.1 2.2-1.9 5.9-2-5.9L2 11l6-2.1L10 3Zm9 12 1 2.6 2.5.9-2.5.8-1 2.7-.8-2.7-2.7-.8 2.7-.9 1-2.6Z"/>',
     search:'<circle cx="10.4" cy="10.4" r="6.2"/><path d="m15.1 15.1 5.2 5.2"/>',
     clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',

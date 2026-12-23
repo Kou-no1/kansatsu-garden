@@ -73,7 +73,7 @@
     return 'あと約' + Math.ceil(min / 60) + '時間';
   }
 
-  function openPlant(id, feedback = '') {
+  function openPlant(id, feedback = '', justWatered = false) {
     const p = getPlant(id);
     if (!p) return;
     const species = speciesById(p.species);
@@ -83,6 +83,7 @@
     const stock = state.items[item.id] || 0;
     const level = stage(p);
     const wet = isWatered(p);
+    const soil = wet ? (justWatered ? ' gv-wet gv-watering' : ' gv-wet') : '';
     const fed = farmer().isCared(id, item.id);
     const {next, percent} = progress(p);
     const timeText = next ? '「' + esc(next) + '」まで ' + stageTimeText(thresholds[level + 1] - growthTime(p)) : 'りっぱに育ったよ！';
@@ -90,7 +91,7 @@
     const rankText = p.careRank < 3 ? '合う用品であと' + (goal - p.fitCareDays) + '日おせわすると「' + rankNames[p.careRank] + '」になるよ。' : 'この株のおせわランクがいちばん高くなったよ。';
     const root = app().modal(species.name + 'のおせわ', `
       <div class="gv-detail gv-plant-detail" data-gv-detail="${esc(id)}">
-        <div class="gv-profile">${artBox(species.id, level, 'gv-portrait gv-rank-' + p.careRank)}
+        <div class="gv-profile">${artBox(species.id, level, 'gv-portrait gv-rank-' + p.careRank + soil)}
           <div class="gv-profile-text"><p class="gv-kicker">${icon('sprout', 15)} 架空の庭</p>
             <h3>${esc(species.name)}</h3><p>${esc(profile.environment)}</p>
             <small>${p.starter ? 'はじめから庭にいるなかま' : esc(new Date(p.plantedAt).toLocaleDateString('ja-JP', {month:'long', day:'numeric'})) + 'から育成中'}</small>
@@ -131,7 +132,7 @@
         if (after.careRank > p.careRank) text += ' おせわランクが「' + rankNames[after.careRank - 1] + '」になったよ！';
         if (stage(after) > level) text += ' 「' + species.stages[stage(after)] + '」に育ったよ！';
       }
-      if (detail.isConnected && detail.closest('dialog')?.open) openPlant(id, text);
+      if (detail.isConnected && detail.closest('dialog')?.open) openPlant(id, text, result.ok && kind === 'water' && !wet);
       else app().toast(text);
     });
     root.querySelector('[data-gv-exit]')?.addEventListener('click', app().closeModal);

@@ -198,3 +198,43 @@
 @media (max-width: 370px) {
   .gv-find { grid-template-columns:1fr; }
 }
+
+/* Keep the plant in view as the care controls scroll beside it. */
+@media (min-width: 800px) and (min-height: 500px) {
+  #garden-dialog:has(.gv-plant-detail) {
+    width: min(1120px, 96vw);
+    max-height: 94dvh;
+  }
+  .gv-plant-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1.44fr) minmax(330px, 1fr);
+    column-gap: clamp(18px, 2.4vw, 36px);
+    align-items: start;
+  }
+  .gv-plant-detail > :not(.gv-profile) { grid-column: 2; min-width: 0; }
+  .gv-plant-detail .gv-profile {
+    grid-column: 1;
+    grid-row: 1 / span 12;
+    position: sticky;
+    top: 94px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    min-height: calc(94dvh - 130px);
+    background: linear-gradient(165deg, #f8faef, #eaf2dc);
+    border-radius: 22px;
+    text-align: center;
+    padding: 12px;
+  }
+  .gv-plant-detail .gv-portrait {
+    width: min(100%, 94dvh - 292px);
+    padding: 0 5% min(7%, 5dvh);
+    background: transparent;
+  }
+  .gv-plant-detail .gv-profile-text { max-width: 31rem; }
+  .gv-plant-detail .gv-kicker { justify-content: center; }
+  .gv-plant-detail .gv-profile-text h3 { margin: 0; font-size: 1.4rem; }
+  .gv-plant-detail .gv-stage-block { margin-top: 0; }
+  .gv-plant-detail .gv-care-options { margin-top: .7rem; }
+  .gv-plant-detail .gv-care-options .gv-btn { width: 100%; }
+}

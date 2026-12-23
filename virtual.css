@@ -32,6 +32,33 @@
 .gv-art :is(img, canvas, svg) { display: block; width: 100%; height: 100%; object-fit: contain; }
 .gv-profile { display: flex; align-items: center; gap: 1.2rem; }
 .gv-portrait { width: clamp(102px, 24vw, 145px); aspect-ratio: 1; flex-shrink: 0; border-radius: 18px; padding: 7px; }
+.gv-detail .gv-portrait { position: relative; padding-bottom: clamp(13px, 3vw, 18px); }
+.gv-detail .gv-portrait::before, .gv-detail .gv-portrait::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 74% 9% 5%;
+  border-radius: 50% 50% 46% 44%;
+  background:
+    radial-gradient(ellipse 4% 7% at 24% 58%, #603a2866 90%, transparent),
+    radial-gradient(ellipse 3% 6% at 66% 74%, #603a2855 90%, transparent),
+    radial-gradient(ellipse 2% 5% at 81% 48%, #603a2866 90%, transparent),
+    linear-gradient(#e2b57f, #c58e59);
+  box-shadow: inset 0 -3px #572f222e;
+}
+.gv-detail .gv-portrait::after {
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 10% 6% at 72% 42%, #fff3cebf 60%, transparent),
+    radial-gradient(ellipse 4% 6% at 85% 51%, #fff3ceab 60%, transparent),
+    radial-gradient(ellipse 8% 6% at 24% 63%, #ffddb299 60%, transparent),
+    linear-gradient(#926042, #55301f);
+}
+.gv-detail .gv-wet::after { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .gv-detail .gv-watering::after { animation: gv-soak 1s ease-in-out; }
+  @keyframes gv-soak { from { opacity: 0; } to { opacity: 1; } }
+}
 .gv-profile-text { min-width: 0; overflow-wrap: anywhere; }
 .gv-profile-text h3 { margin: .35rem 0; font-size: clamp(1.32rem, 3.3vw, 1.75rem); line-height: 1.4; }
 .gv-profile-text p:not(.gv-kicker), .gv-profile-text small { color: var(--gv-quiet); font-size: .87rem; line-height: 1.6; }

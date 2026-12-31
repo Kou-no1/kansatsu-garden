@@ -30,6 +30,7 @@ const server = createServer(async (req, res) => {
     if (file === '/probe.html') {
       res.writeHead(200, {'content-type':types['.html'], 'cache-control':'max-age=600'});
       res.end(`<!doctype html><meta name="viewport" content="width=device-width">
+        <link rel="icon" href="data:,">
         <button id="probe" style="width:150px;height:64px" onclick="this.textContent='変更後'">変更前</button>`);
       return;
     }
